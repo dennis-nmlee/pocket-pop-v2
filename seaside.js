@@ -341,9 +341,41 @@ function mount(config={}){
    const a=el('a','pp-button',trn(ext==='png'?'photo':'movie'));
    if(!blob){btn(controls,trn('share'),send);return}
    const link=URL.createObjectURL(blob);a.href=link;a.download='Pocket-Pop-'+type+'.'+ext;
-   if(ext!=='png'){let vid=el('video','pp-film');vid.controls=true;vid.playsInline=true;vid.src=link;elCanvas.replaceWith(vid);
-    vid.onloadedmetadata=()=>{if(vid.duration<6&&version===guard){vid.replaceWith(elCanvas);elCanvas.toBlob(card=>{if(!card||guard!==version)return;URL.revokeObjectURL(link);a.download='Pocket-Pop-'+type+'.png';a.href=URL.createObjectURL(card);a.textContent=trn('photo')})}}}
-   controls.append(a);const old=animator;animator=()=>{old?.();URL.revokeObjectURL(a.href)}
+   const old=animator;let check,closed=false;
+   animator=()=>{closed=true;clearTimeout(check);old?.();URL.revokeObjectURL(a.href)};
+   if(ext==='png'){controls.append(a);return}
+   const vid=el('video','pp-film');vid.controls=true;vid.playsInline=true;vid.muted=true;vid.preload='auto';
+   status.hidden=false;
+   function result(ok){
+    if(closed||guard!==version)return;
+    closed=true;clearTimeout(check);status.hidden=true;
+    if(ok){
+     vid.currentTime=0;vid.muted=false;elCanvas.replaceWith(vid);controls.append(a);return
+    }
+    URL.revokeObjectURL(link);
+    elCanvas.toBlob(card=>{
+     if(guard!==version)return;
+     if(!card){btn(controls,trn('share'),send);return}
+     a.download='Pocket-Pop-'+type+'.png';a.href=URL.createObjectURL(card);a.textContent=trn('photo');controls.append(a)
+    })
+   }
+   vid.onerror=()=>result(false);
+   vid.onloadedmetadata=()=>{
+    if(closed)return;
+    if(!vid.videoWidth||vid.duration<6){result(false);return}
+    if(!vid.requestVideoFrameCallback||!Number.isFinite(vid.duration)){result(true);return}
+    const target=vid.duration-.42;
+    vid.onseeked=()=>{if(!closed)checkFrame()};
+    function checkFrame(){
+     if(closed)return;
+     vid.requestVideoFrameCallback((_,info)=>{
+      if(info.mediaTime>=target-.75)result(true);
+      else if(!vid.seeking&&vid.currentTime>=target-.15)result(false)
+     })
+    }
+    checkFrame();vid.currentTime=target
+   };
+   check=setTimeout(()=>result(false),3200);vid.src=link;vid.load();
   })
  }
  paintTop();if(!types.includes(type))choose();else render()
@@ -402,16 +434,16 @@ function movie(canvas,hero,type,seed,lang,msg,recipe,ctx,complete){
    if(halt)return;
    stream=canvas.captureStream(15);let mix;
    if(ctx){mix=ctx.createMediaStreamDestination();stream.addTrack(mix.stream.getAudioTracks()[0])}
-   const data=[];recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});
+   let draws=0;const data=[];recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});
    recorder.ondataavailable=e=>{if(e.data?.size)data.push(e.data)};
    recorder.onerror=fallback;
-   recorder.onstop=()=>{if(halt)return;if(!data.length)return fallback();finish(new Blob(data,{type:mime.split(';')[0]}),mime.includes('mp4')?'mp4':'webm')};
+   recorder.onstop=()=>{if(halt)return;if(!data.length||draws<40)return fallback();finish(new Blob(data,{type:mime.split(';')[0]}),mime.includes('mp4')?'mp4':'webm')};
    recorder.start();const ts=performance.now();
    if(mix){if(type==='mix')await texture(recipe,mix,ctx,ctx.currentTime+tap);else soundEffect(type,ctx,mix,ctx.currentTime+tap)}
    function loop(now){
     if(halt)return;const t=(now-ts)/1000;
     // Bound the work on slower phones so that the encoder can keep up with sound.
-    if(now-(loop.last||0)>=65){frame(t);loop.last=now}
+    if(now-(loop.last||0)>=65){frame(t);draws++;loop.last=now}
     if(t<7.35)raf=requestAnimationFrame(loop);else if(recorder.state==='recording')recorder.stop()
    }
    raf=requestAnimationFrame(loop)
