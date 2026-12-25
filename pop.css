@@ -314,3 +314,22 @@ html:is([lang|=es],[lang|=pt]) .wide{gap:.5em}
  #postcard:has([lang|=es]){gap:3.2dvh}
  .ending #postcard:has([lang|=es]){gap:7.6dvh}
 }
+
+/* Keep the selected sound and network feedback in reach. */
+#sheet:has(#sampleStatus){scroll-padding-top:128px}
+#sheet .paneltop:has(#sampleStatus){flex-wrap:wrap;row-gap:0;z-index:4;margin:0 -10px;padding:5px 10px 6px;border-radius:0 0 18px 18px;box-shadow:0 4px 9px #03559621}
+#sheet #sampleStatus{flex:0 0 100%;font-size:14px;line-height:1.23;min-height:2.6em;margin:1px 0 0;display:grid;place-items:center;color:#174a72;overflow-wrap:anywhere}
+#sheet .sample{scroll-margin:7px 0}
+@media(max-height:420px){#sheet .paneltop:has(#sampleStatus) h2{font-size:16px;max-width:26%}#sheet #sampleStatus{flex:1;font-size:12px;order:1}#sheet .paneltop:has(#sampleStatus) button{order:2}#sheet:has(#sampleStatus){scroll-padding-top:76px}}
+
+#panel .languages button,#storyGo,#level,#cash{min-height:44px}
+#panel .pp-repeat{min-height:44px;color:#075684;border-radius:18px;background:#ccefff;padding:5px 12px;margin-top:5px;font-size:15px;text-align:left}
+#panel .pp-fun{font-size:15px;font-weight:700}
+@media(min-aspect-ratio:1/1){
+ #storyLang .languages button{min-height:clamp(36px,10dvh,44px)}
+ #storyLang:has([lang|=es]){margin-top:6px}
+}
+@media(max-height:360px) and (orientation:landscape){
+ .invitation:has([lang|=es]){padding-block:5px}
+ #postcard .invitation #storyGo{margin-top:4px;min-height:44px;padding-block:5px}
+}

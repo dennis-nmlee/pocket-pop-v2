@@ -719,7 +719,7 @@ window.smash=function(index,level,api){
    if(a===2||trigger>=0||time-enter<.35||completed)return;
    if(filled===tiles.length){
     if(a===0){
-     trigger=time;
+     trigger=time;api.push?.();
      say('Here they go!');
     }
     return;

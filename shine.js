@@ -238,7 +238,19 @@ window.shine=function(index,round,api){
     layer.save();layer.translate(0,-90);layer.clip(new Path2D('M13 365 Q12 355 20 353 L24 330 Q16 301 39 292 L56 285 Q65 272 95 262 L91 250 Q91 239 102 242 Q123 198 144 191 Q167 172 236 177 Q288 178 311 195 Q337 207 355 269 Q375 286 383 321 Q390 337 381 345 Q377 395 344 391 Q324 391 320 371 L266 385 Q263 430 232 430 L214 428 Q196 426 190 398 L91 397 Q82 417 48 411 Q30 410 25 377 Q13 375 13 365 Z'));layer.translate(0,90);
     layer.drawImage(api.image('mud'),0,-90,400,600);layer.restore()
    }
+   // Leave visible dirt on the roof and glass as well as the lower body.
+   if(car){
+    for(const q of points)if(q.y<184&&q.id>.73){
+     let r=3+5*((q.id-.73)/.27);
+     dot(layer,q.x,q.y,r,'#552613b0');dot(layer,q.x-1,q.y-1,r*.86,'#99502a');
+     dot(layer,q.x-r*.34,q.y-r*.5,r*.21,'#ffd591');
+     dot(layer,q.x+r,q.y-r*.8,r*.35,'#713515')
+    }
+   }
    for(const q of points)if(rand()<.068&&(!car||q.y>175))puff(foam,q.x,q.y,3+rand()*7);
+  }
+  if(car&&kind==='rinse'){
+   for(const q of points)if(q.id>.71)puff(foam,q.x,q.y,6+q.id*5)
   }
   if(kind==='wool'){
    for(const q of points.sort((a,b)=>b.y-a.y))if(rand()<.52)cloud(layer,q.x,q.y,14+rand()*11,true)
@@ -487,6 +499,10 @@ window.shine=function(index,round,api){
     c.beginPath();c.arc(x,y-2,r*.48,-PI*.8,PI*.7);c.strokeStyle='#d7aa76';c.lineWidth=2;c.stroke()
    }else if(kind==='leaves'){
     c.save();c.translate(x,y);c.rotate(id*6);c.beginPath();c.ellipse(0,0,10,19,0,0,TAU);c.fillStyle=grad(c,0,0,18,'#b3f451','#449a2d','#2f7d39');c.fill();c.fillStyle='#245724';c.fillRect(-1,-13,2,36);c.restore()
+   }else if(car&&(kind==='soap'||kind==='rinse')&&(hits>goal*.68||hits>0&&t-last>2.4)){
+    if(kind==='soap'){
+     dot(c,x,y,4+id*2,'#582911');dot(c,x-.7,y-.9,3+id*2,'#a05128');dot(c,x-1,y-2,1.1,'#ffe1ad')
+    }else puff(c,x,y,5+id*3);
    }else if((hits>goal*.69||hits>0&&t-last>3.5)&&id>.5){
     dot(c,x,y,3+j,'#fff9');dot(c,x,y,1.6,'#73dcff')
    }
