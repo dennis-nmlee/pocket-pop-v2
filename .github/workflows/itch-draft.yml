@@ -1,8 +1,8 @@
-name: Pocket Pop • Verify itch.io draft
+name: Pocket Pop • Private itch.io build
 on:
   push:
     branches: [itch-draft]
-    paths: [.github/workflows/itch-draft.yml]
+    paths: [.github/workflows/itch-draft.yml, .github/itch-release.txt]
 permissions:
   contents: read
 concurrency:
@@ -58,9 +58,111 @@ jobs:
           curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 75 \
             https://broth.itch.zone/butler/linux-amd64/15.32.0/archive/default -o butler.zip
           unzip -p butler.zip butler > butler
-          sha256sum butler
+          echo "85ee65c71b59412a83d83bf332faab62c2c38f0ed569c9b13dadadf9823c7129  butler" | sha256sum -c -
           chmod 700 butler
           ./butler version | tee version.txt
           grep -F '15.32.0' version.txt
           ./butler push --dry-run game preview/dry-run:html5
-          echo "Dry run only. No account access or upload." >> "$GITHUB_STEP_SUMMARY"
+      - name: Test the private project check using synthetic data
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          cat > check.py <<'PY'
+          import hashlib, json, os, re, subprocess, sys
+          from http.client import HTTPSConnection
+
+          owner = "dennis-nmlee"
+          # Keep the draft URL and the remainder of the account's game list out of public logs.
+          expected = "5f2f3b23b4fcf44e961b8502f8d905dd1658c140177c05d7ef2d1a80649a99fe"
+
+          def private_target(games, digest):
+              matches = []
+              for item in games:
+                  url = item.get("url") or ""
+                  match = re.fullmatch(r"https?://(dennis-nmlee\.itch\.io/([a-z0-9-]+))/?", url)
+                  if match and hashlib.sha256(match[1].encode()).hexdigest() == digest:
+                      if item.get("published") is not False:
+                          raise SystemExit("Stopped. The project is public or visibility is unknown.")
+                      if item.get("min_price") not in (0, None):
+                          raise SystemExit("Stopped. Check the project's pricing.")
+                      matches.append(f"{owner}/{match[2]}:html5")
+              if len(matches) != 1:
+                  raise SystemExit("Stopped. Expected exactly one matching unpublished project.")
+              return matches[0]
+
+          def test():
+              url = "dennis-nmlee.itch.io/synthetic"
+              sample = {"url": "https://" + url, "published": False, "min_price": 0}
+              digest = hashlib.sha256(url.encode()).hexdigest()
+              assert private_target([sample], digest) == owner + "/synthetic:html5"
+              assert private_target([dict(sample, url="http://" + url + "/")], digest)
+              for invalid in [[], [sample, sample], [dict(sample, published=True)],
+                              [dict(sample, published=None)], [{"url": sample["url"]}],
+                              [dict(sample, min_price=1)], [dict(sample, url=sample["url"]+"-other")]]:
+                  try:
+                      private_target(invalid, digest)
+                  except SystemExit:
+                      continue
+                  raise SystemExit("Invalid test project accepted")
+              print("Visibility, price, URL and uniqueness checks passed.")
+
+          def target():
+              try:
+                  connection = HTTPSConnection("api.itch.io", timeout=25)
+                  connection.request("GET", "/profile/games", headers={
+                      "Authorization": "Bearer " + os.environ["BUTLER_API_KEY"],
+                      "Accept": "application/json", "User-Agent": "PocketPopRelease/1.0"})
+                  response = connection.getresponse()
+                  if response.status != 200:
+                      raise SystemExit(f"Could not verify the draft. HTTP {response.status}.")
+                  data = json.load(response)
+                  connection.close()
+                  return private_target(data["games"], expected)
+              except Exception:
+                  raise SystemExit("Could not confirm project visibility. Check the account and API access.") from None
+
+          def butler(*args):
+              return subprocess.run(["./butler", *args], stdin=subprocess.DEVNULL,
+                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120, text=True, errors="replace")
+
+          def upload():
+              if not os.environ.get("BUTLER_API_KEY"):
+                  raise SystemExit("Missing BUTLER_API_KEY. No upload attempted.")
+              project = target()
+              print("Matched the intended unpublished project.", flush=True)
+              push = butler("push", "game", project, "--userversion", os.environ["GAME_REF"][:12], "--if-changed")
+              if push.returncode:
+                  raise SystemExit("Butler did not confirm the push. Check the upload list before retrying.")
+              print("Butler finished. Checking the remote channel.", flush=True)
+              import time
+              for seconds in (2, 5, 10, 20, 40):
+                  time.sleep(seconds)
+                  result = butler("push-preview", "game", project)
+                  if result.returncode == 0 and ": 0 new, 0 modified, 0 deleted, 71 unchanged" in result.stdout and "Comparison vs build " in result.stdout:
+                      break
+              else:
+                  raise SystemExit("Push finished but remote file comparison remains unconfirmed. Check the draft.")
+              if target() != project:
+                  raise SystemExit("Could not reconfirm the unpublished project after upload.")
+              print("71 files match the remote upload. Project remains unpublished.")
+
+          if __name__ == "__main__":
+              if sys.argv[1:] == ["test"]:
+                  test()
+              elif sys.argv[1:] == ["upload"]:
+                  upload()
+              else:
+                  raise SystemExit("Specify test or upload.")
+          PY
+          python3 -I check.py test
+      # An owner commit on this isolated branch explicitly requests a private upload.
+      # For a new release, update GAME_REF and GAME_SHA after QA and repeat the dry run.
+      - name: Upload to the unpublished project and compare the remote files
+        if: startsWith(github.event.head_commit.message, 'Upload tested Pocket Pop draft')
+        working-directory: ${{ runner.temp }}
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          set -euo pipefail
+          python3 -I check.py upload
+          echo "Remote contents verified. Keep the project in Draft and review browser playback in Edit game." >> "$GITHUB_STEP_SUMMARY"
