@@ -125,23 +125,61 @@ jobs:
               return subprocess.run(["./butler", *args], stdin=subprocess.DEVNULL,
                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120, text=True, errors="replace")
 
+          def failure(stage, result):
+              # Never write server responses, account info, URLs, or signed links to a public log.
+              text = result.stdout.lower()
+              phrases = ("authenticating", "getting channel", "listing channels", "api error",
+                         "invalid game", "invalid target", "bad user", "user not found", "invalid key",
+                         "api key", "api scope", "invalid credentials", "access denied", "not authorized",
+                         "permission", "forbidden", "not allowed", "not found", "email", "e-mail",
+                         "verif", "confirm", "activated", "restricted", "disabled", "password", "token",
+                         "account", "two-factor", "2fa", "upload limit", "file size", "payments", "terms",
+                         "channel", "invalid container", "previous build", "latest build", "processing",
+                         "first build", "scanning launch targets", "creating build on remote server",
+                         "creating remote patch", "computing and writing patch", "sending", "network",
+                         "invalid channel", "upload key", "deadline exceeded", "timeout", "certificate",
+                         "unexpected", "eof", "cloudflare", "captcha", "challenge", "rate limit",
+                         "unknown flag", "unknown command", "wharf", "failed", "internal server error")
+              issues = [phrase for phrase in phrases if phrase in text]
+              codes = sorted(set(re.findall(r"(?<![0-9])(?:400|401|403|404|408|409|422|429|500|502|503|504)(?![0-9])", text)))
+              raise SystemExit(f"{stage} stopped (exit {result.returncode}). Indicators: " + ", ".join(issues + codes))
+
+          def same(result):
+              return result.returncode == 0 and ": 0 new, 0 modified, 0 deleted, 71 unchanged" in result.stdout and "Comparison vs build " in result.stdout
+
           def upload():
               if not os.environ.get("BUTLER_API_KEY"):
                   raise SystemExit("Missing BUTLER_API_KEY. No upload attempted.")
               project = target()
               print("Matched the intended unpublished project.", flush=True)
-              push = butler("push", "game", project, "--userversion", os.environ["GAME_REF"][:12], "--if-changed")
-              if push.returncode:
-                  raise SystemExit("Butler did not confirm the push. Check the upload list before retrying.")
-              print("Butler finished. Checking the remote channel.", flush=True)
-              import time
-              for seconds in (2, 5, 10, 20, 40):
-                  time.sleep(seconds)
-                  result = butler("push-preview", "game", project)
-                  if result.returncode == 0 and ": 0 new, 0 modified, 0 deleted, 71 unchanged" in result.stdout and "Comparison vs build " in result.stdout:
-                      break
+              state = butler("status", project)
+              if state.returncode:
+                  failure("Butler channel status", state)
+              initial = butler("push-preview", "game", project)
+              if initial.returncode:
+                  failure("Butler initial comparison", initial)
+              if same(initial):
+                  print("Existing channel already matches. Skipping upload.")
               else:
-                  raise SystemExit("Push finished but remote file comparison remains unconfirmed. Check the draft.")
+                  if "All 71 entries are new (no previous build)" not in initial.stdout or "No channel html5 found" not in state.stdout:
+                      raise SystemExit("Existing or pending upload detected, or result unclear. No change made.")
+                  print("No previous channel or build. Requesting the first upload.", flush=True)
+                  if target() != project:
+                      raise SystemExit("Target changed. Stopping.")
+                  push = butler("push", "game", project, "--userversion", os.environ["GAME_REF"][:12], "--if-changed")
+                  if push.returncode:
+                      failure("Butler upload", push)
+                  print("Butler finished. Checking the remote channel.", flush=True)
+                  import time
+                  for seconds in (2, 5, 10, 20, 40):
+                      time.sleep(seconds)
+                      result = butler("push-preview", "game", project)
+                      if result.returncode:
+                          failure("Butler remote comparison", result)
+                      if same(result):
+                          break
+                  else:
+                      raise SystemExit("Push finished but remote file comparison remains unconfirmed. Check the draft.")
               if target() != project:
                   raise SystemExit("Could not reconfirm the unpublished project after upload.")
               print("71 files match the remote upload. Project remains unpublished.")
