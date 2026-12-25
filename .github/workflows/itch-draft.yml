@@ -117,7 +117,11 @@ jobs:
                       raise SystemExit(f"Could not verify the draft. HTTP {response.status}.")
                   data = json.load(response)
                   connection.close()
-                  return private_target(data["games"], expected)
+                  result = private_target(data["games"], expected)
+                  for item in data["games"]:
+                      if item.get("url", "").rstrip("/").endswith(".itch.io/" + result.split("/")[1].split(":")[0]) and item.get("type") == "html":
+                          print("Project check passed for HTML type.")
+                  return result
               except Exception:
                   raise SystemExit("Could not confirm project visibility. Check the account and API access.") from None
 
@@ -147,60 +151,93 @@ jobs:
           def same(result):
               return result.returncode == 0 and ": 0 new, 0 modified, 0 deleted, 71 unchanged" in result.stdout and "Comparison vs build " in result.stdout
 
-          def upload():
+          def channel(project):
+              state = butler("status", project, "--json")
+              if state.returncode:
+                  failure("Butler status", state)
+              for line in state.stdout.splitlines():
+                  try:
+                      event = json.loads(line)
+                  except ValueError:
+                      continue
+                  if not isinstance(event, dict) or event.get("type") != "result":
+                      continue
+                  entries = event.get("value", {}).get("channels")
+                  if entries == []:
+                      return None
+                  if isinstance(entries, list) and len(entries) == 1 and entries[0].get("name") == "html5":
+                      return entries[0]
+              raise SystemExit("Channel status not recognized. No change made.")
+
+          def release(task):
               if not os.environ.get("BUTLER_API_KEY"):
                   raise SystemExit("Missing BUTLER_API_KEY. No upload attempted.")
               project = target()
+              version = os.environ["GAME_REF"][:12]
               print("Matched the intended unpublished project.", flush=True)
-              state = butler("status", project)
-              if state.returncode:
-                  failure("Butler channel status", state)
+              state = channel(project)
               initial = butler("push-preview", "game", project)
               if initial.returncode:
                   failure("Butler initial comparison", initial)
-              if same(initial):
-                  print("Existing channel already matches. Skipping upload.")
-              else:
-                  if "All 71 entries are new (no previous build)" not in initial.stdout or "No channel html5 found" not in state.stdout:
-                      raise SystemExit("Existing or pending upload detected, or result unclear. No change made.")
-                  print("No previous channel or build. Requesting the first upload.", flush=True)
-                  if target() != project:
+              if not same(initial):
+                  if task != "upload":
+                      raise SystemExit("Remote comparison differs. Read-only check stopped.")
+                  if state is None:
+                      if "All 71 entries are new (no previous build)" not in initial.stdout:
+                          raise SystemExit("Could not verify an empty channel.")
+                  else:
+                      head = state.get("head") or {}
+                      previous = os.environ.get("APPROVED_PREVIOUS", "")
+                      if (not re.fullmatch("[a-f0-9]{12}", previous) or previous == version
+                              or state.get("pending") or head.get("state") != "completed"
+                              or head.get("userVersion") != previous):
+                          raise SystemExit("Replacement needs the exact previous tested revision and an idle channel.")
+                  if target() != project or channel(project) != state:
                       raise SystemExit("Target changed. Stopping.")
-                  push = butler("push", "game", project, "--userversion", os.environ["GAME_REF"][:12], "--if-changed")
+                  push = butler("push", "game", project, "--userversion", version, "--if-changed")
                   if push.returncode:
                       failure("Butler upload", push)
-                  print("Butler finished. Checking the remote channel.", flush=True)
-                  import time
-                  for seconds in (2, 5, 10, 20, 40):
-                      time.sleep(seconds)
-                      result = butler("push-preview", "game", project)
-                      if result.returncode:
-                          failure("Butler remote comparison", result)
-                      if same(result):
-                          break
-                  else:
-                      raise SystemExit("Push finished but remote file comparison remains unconfirmed. Check the draft.")
-              if target() != project:
-                  raise SystemExit("Could not reconfirm the unpublished project after upload.")
-              print("71 files match the remote upload. Project remains unpublished.")
-
+              else:
+                  print("Existing channel already matches. Skipping upload.")
+              import time
+              for seconds in (0, 3, 7, 15, 30, 45):
+                  time.sleep(seconds)
+                  current = channel(project) or {}
+                  head = current.get("head") or {}
+                  if current.get("pending") or head.get("state") != "completed":
+                      continue
+                  if head.get("userVersion") != version:
+                      raise SystemExit("The remote build version does not match the reviewed release.")
+                  result = butler("push-preview", "game", project)
+                  if not same(result):
+                      raise SystemExit("Remote file comparison incomplete.")
+                  if target() != project:
+                      raise SystemExit("The unpublished project could not be reconfirmed.")
+                  print("71 files match the remote upload. Project remains unpublished.")
+                  print("Butler confirms processing completed for the reviewed version. No pending builds.")
+                  return
+              raise SystemExit("Processing incomplete. Check status again before another upload.")
           if __name__ == "__main__":
               if sys.argv[1:] == ["test"]:
                   test()
-              elif sys.argv[1:] == ["upload"]:
-                  upload()
+              elif sys.argv[1:] in (["upload"], ["check"]):
+                  release(sys.argv[1])
               else:
-                  raise SystemExit("Specify test or upload.")
+                  raise SystemExit("Specify test, check or upload.")
           PY
           python3 -I check.py test
       # An owner commit on this isolated branch explicitly requests a private upload.
-      # For a new release, update GAME_REF and GAME_SHA after QA and repeat the dry run.
-      - name: Upload to the unpublished project and compare the remote files
-        if: startsWith(github.event.head_commit.message, 'Upload tested Pocket Pop draft')
+      # To update a private draft, review the file list and both release pins after QA.
+      # Set APPROVED_PREVIOUS to the exact 12-character current version before requesting replacement.
+      # A check-only request can never call push. All operations refuse a public project.
+      - name: Confirm the private build and check processing
+        if: startsWith(github.event.head_commit.message, 'Check tested Pocket Pop draft') || startsWith(github.event.head_commit.message, 'Upload tested Pocket Pop draft')
         working-directory: ${{ runner.temp }}
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          APPROVED_PREVIOUS: ''
+          TASK: ${{ startsWith(github.event.head_commit.message, 'Upload tested Pocket Pop draft') && 'upload' || 'check' }}
         run: |
           set -euo pipefail
-          python3 -I check.py upload
+          python3 -I check.py "$TASK"
           echo "Remote contents verified. Keep the project in Draft and review browser playback in Edit game." >> "$GITHUB_STEP_SUMMARY"
