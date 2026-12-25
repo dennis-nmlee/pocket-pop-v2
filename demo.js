@@ -22,7 +22,11 @@ const languages=[
  {key:'zh',tag:'zh-Hans-CN',label:'简体中文'},
  {key:'en',tag:'en',label:'English'}
 ];
+const worldPack=globalThis.PocketWorld;
+if(worldPack)languages.push(...worldPack.languages);
 const words={
+ "Swipe to smooth the stick":["掃吓條樹枝，磨滑佢","滑动打磨树枝"],
+ "Pull the ribbon to tie a bow":["拉吓條絲帶，打個蝴蝶結","拉动丝带打个蝴蝶结"],
  "Car Wash":["洗車仔", "洗小汽车"],
  "Tower Smash":["拆大廈", "拆大楼"],
  "Pancake Flip":["反轉班戟", "翻松饼"],
@@ -242,7 +246,7 @@ const intro='Biscuit turns one today! He asked for a stick. The sheep booked the
 const ending='Biscuit got his stick. He named it Sticky. Then he dropped it at your feet. Best. Birthday. Ever.';
 let langIndex=0,hintKey='';
 function t(key){
- return langIndex===2?key:words[key]?.[langIndex]??key
+ return langIndex>=3?(worldPack.words[key]?.[langIndex-3]??key):(langIndex===2?key:words[key]?.[langIndex]??key)
 }
 function languagePicker(){
  return '<div class="languages" role="group" aria-label="'+t('Language')+'">'+languages.map(({key,tag,label},i)=>
@@ -277,21 +281,23 @@ function languageClick(e){
  return true
 }
 function updateTitle(){
- $('title').textContent=t(job.name);document.title='Pocket Pop V2 • '+t(job.name)
+ $('title').textContent=t(job.name);$('title').classList.toggle('worldLong',langIndex>=3&&t(job.name).length>12);document.title='Pocket Pop V2 • '+t(job.name)
 }
 function updateChain(){
  $('combo').textContent=chain+' '+t('chain')+(mult>1?'  ×'+mult:'')
 }
 function progressLine(best){
  const ratio=saved.level+' / '+list.length;
+ if(langIndex>=3)return worldPack.progress[langIndex-3].replace('{r}',ratio).replace('{b}',best);
  return ['完成咗 '+ratio+' 關 · 最高連擊 '+best,'已完成 '+ratio+' 关 · 最高连击 '+best,saved.level+' of '+list.length+' games complete · Best chain '+best][langIndex]
 }
 function bankNote(n){
+ if(langIndex>=3)return worldPack.bank[langIndex-3].replace('{n}',n);
  return ['過關就可以再袋 '+n+' 個金幣。','过关后还能拿到 '+n+' 枚金币。','Finish this job to bank '+n+' more.'][langIndex]
 }
-const previewTitle=['免費試玩 · 5 關','免费试玩 · 5 关','Free preview · 5 games'];
-const finishPreview=['隻錶行得返喇！多謝你幫餅仔搞派對。試玩版到呢度，完整版有 26 關。','手表又走起来了！谢谢你帮饼干办派对。试玩到这里结束，完整版有 26 关。','Tick, tick! The watch works again. Thanks for helping Biscuit. This is the end of the five-game preview. The full story has 26 games.'];
-function noteAt(i){if(i===4)return ['',finishPreview[langIndex]];return (storyTranslations[langIndex]||notes)[i]}
+const previewTitle=['免費試玩 · 5 關','免费试玩 · 5 关','Free preview · 5 games'].concat(worldPack?.previewTitle||[]);
+const finishPreview=['隻錶行得返喇！多謝你幫餅仔搞派對。試玩版到呢度，完整版有 26 關。','手表又走起来了！谢谢你帮饼干办派对。试玩到这里结束，完整版有 26 关。','Tick, tick! The watch works again. Thanks for helping Biscuit. This is the end of the five-game preview. The full story has 26 games.'].concat(worldPack?.finishPreview||[]);
+function noteAt(i){if(i===4)return ['',finishPreview[langIndex]];return (langIndex>=3?worldPack.notes[langIndex-3]:(storyTranslations[langIndex]||notes))[i]}
 const localKey='pocket.pop.v2.preview.1';
 let saved={lang:'yue',level:0,bank:0,best:0,mode:2,music:true,light:matchMedia('(prefers-reduced-motion: reduce)').matches,style:0,bought:[0],done:[]};
 try{
@@ -499,7 +505,7 @@ const sound=(()=>{
  function hush(e,dt=.09){
   if(!e||e.stopped)return;
   e.stopped=true;const a=e.v.gain,t=now();
-  if(a.cancelAndHoldAtTime)a.cancelAndHoldAtTime(t);
+  if(a.cancelAndHoldAtTime){const val=a.value;a.cancelAndHoldAtTime(t);a.setValueAtTime(val,t)}
   else{let val=a.value;a.cancelScheduledValues(t);a.setValueAtTime(val,t)}
   a.linearRampToValueAtTime(0,t+dt);try{e.src.stop(t+dt+.009)}catch{}
  }
@@ -587,12 +593,12 @@ const sound=(()=>{
   const t=now(),family=id>>2;
   if(trail&&trail.id===id){
    const a=trail;
-   a.until=t+.31;
+   a.until=t+.38;
    if(t-a.moved>.023){
     const dist=abs(a.x-x);
     a.x=x;a.moved=t;
     a.voice?.pan?.pan.setTargetAtTime(panning(x),t,.052);
-    a.voice?.v.gain.setTargetAtTime((a.isShort?.50:.69)+min(.14,dist*.002),t,.067);
+    a.voice?.v.gain.setTargetAtTime((a.isShort?.50:.73)+min(.14,dist*.002),t,.067);
     if(a.isShort)expand(a)
    }
    return
@@ -625,8 +631,8 @@ const sound=(()=>{
      el.classList.remove('waiting');el.removeAttribute('aria-pressed');audition=null;return
     }
     // Each original close-up is paired with its own section of a longer take.
-    let n=j%4,part=floor(j/4),d=3.05+.13*((3*j+k)%5);
-    let s=6*n+.11+part*.71;
+    let n=j%4,part=floor(j/4),d=4.15+.10*((3*j+k)%5);
+    let s=6*n+.11+part*.40;
     if(fromCache)short(i,200,.56,0,'shelf');
     el.classList.remove('waiting');el.classList.add('play');
     sampleStatus(label+' · '+d.toFixed(1)+' '+t('seconds'));
@@ -743,7 +749,7 @@ function resize(){
 }
 function hint(str){
  hintKey=str;const text=t(str);
- $('hint').textContent=text;$('hint').classList.toggle('long',text.length>(langIndex===2?23:10))
+ $('hint').textContent=text;$('hint').classList.toggle('long',text.length>([2,3,4].includes(langIndex)?23:10))
 }
 function changeTool(n){
  if(phase!==n)sound.fadeTrail(.16);
@@ -768,7 +774,7 @@ function burst(x,y,n,strong=false){
 }
 function hit(x,y,p,id){
  if(finish||p<=progress||!Number.isFinite(p))return;
- x=clamp(x,12,388);y=clamp(y,12,408);hits++;sfx(id,x);
+ x=clamp(x,12,388);y=clamp(y,12,408);hits++;stalledTime=0;sfx(id,x);
  chain=time-last<2.2?chain+1:1;last=time;peak=max(peak,chain);
  const old=mult;mult=min(5,1+floor(chain/5));
  const next=min(1,p);bonus+=(next-progress)*(mult-1)*24;progress=next;
@@ -790,12 +796,14 @@ function hit(x,y,p,id){
   saved.level=level+1;
   save();play(83,x,.82);burst(200,201,66,true);
   $('combo').hidden=true;footer.hidden=true;$('win').hidden=false;
-  $('win').innerHTML='<img src="i1.webp" alt=""> +'+earned+' <img src="i0.webp" alt="">';
+  const reaction=['✨','💥','🥞','☀️','⌚','🌿','💧','🥕','🐟','📷','🍎','🍰','🏖️','👟','🔩','🍣','🦴','💡','🎀','🍽️','🥟','💌','🐾','🎉','🍦','❤️'][level];
+  $('win').innerHTML='<img src="i1.webp" alt=""> +'+earned+' <img src="i0.webp" alt=""><span aria-hidden="true" class="pp-reaction" data-face="'+reaction+'"></span>';
  }
  update()
 }
 const photographs=['sheep','dog','apple'];
-const api={photo:i=>getImage(photographs[i]),hint,stage:changeTool,hit,sfx,stroke:sound.stroke,image:getImage};
+let stalledTime=0,lastInput=-90;
+const api={stalled:()=>stalledTime,light:()=>saved.light,photo:i=>getImage(photographs[i]),hint,stage:changeTool,hit,sfx,stroke:sound.stroke,image:getImage};
 let holdClock=0;
 async function start(n){
  if(n>=list.length){finale();return}
@@ -807,7 +815,7 @@ async function start(n){
  $('number').textContent=(level+1)+' / '+list.length;
  sound.accompany();
  $('play').classList.toggle('washing',job.bg==='car');resize();
- phase=hits=progress=bonus=earned=peak=chain=time=finish=pending=0;stamp=-1;mult=1;glints=[];floats=[];gate=last=lastWhoosh=-99;prev=0;
+ lastInput=-90;stalledTime=0;phase=hits=progress=bonus=earned=peak=chain=time=finish=pending=0;stamp=-1;mult=1;glints=[];floats=[];gate=last=lastWhoosh=-99;prev=0;
  update();hint('');$('loading').hidden=true;
  let delay=setTimeout(()=>{if(loading&&session===turn)$('loading').hidden=false},360);
  try{
@@ -882,6 +890,7 @@ function loop(now){
   time+=dt;
   const wall=performance.now();
   let step=hold!==null&&usesHold()?clamp((wall-holdClock)*.001,0,1.2):min(dt,.05);
+  if(!finish&&(hold!==null||time-lastInput<.75))stalledTime+=dt;
   holdClock=wall;draw(step);
   if(time-last>2.2&&!$('combo').hidden)$('combo').hidden=true;
   if(finish&&time-finish>1.58){
@@ -907,7 +916,7 @@ surface.addEventListener('pointerdown',e=>{
  if(hold!==null||loading||finish||dialog.open)return;
  audioOn();sound.duck();holdClock=performance.now();hold=e.pointerId;
  try{surface.setPointerCapture(hold)}catch{}
- pos(e);game.down(px,py)
+ lastInput=time;pos(e);game.down(px,py)
 });
 surface.addEventListener('pointermove',e=>{
  if(hold!==e.pointerId||finish||loading)return;
@@ -920,7 +929,7 @@ function release(e){
   travel(e);
   if(usesHold()&&!loading&&!finish){let extra=clamp((performance.now()-holdClock)*.001,0,1.2);if(extra>.002)draw(extra)}
  }
- hold=null;sound.unduck();if(!loading&&!finish)game.up(px,py)
+ lastInput=time;hold=null;sound.unduck();if(!loading&&!finish)game.up(px,py)
 }
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(ev,release);
 surface.oncontextmenu=e=>e.preventDefault();
@@ -1015,7 +1024,7 @@ function select(){
 function postcard(){
  let [title,line]=noteAt(level),next=list[saved.level];
  const count=saved.level+' / '+list.length;
- const stamp=['過咗 '+count+' 關','已过 '+count+' 关',count+' done'][langIndex];
+ const stamp=langIndex>=3?worldPack.stamp[langIndex-3].replace('{n}',count):['過咗 '+count+' 關','已过 '+count+' 关',count+' done'][langIndex];
  show(title,'<div class="ticket">'+previewImg(next,saved.level)+'<b>'+stamp+'</b>'+money(earned)+'</div><p>'+line+'</p>'+button(t('Next')+' · '+t(next.name),'next','prime'),false)
 }
 function cover(){
