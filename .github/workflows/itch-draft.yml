@@ -1,0 +1,66 @@
+name: Pocket Pop • Verify itch.io draft
+on:
+  push:
+    branches: [itch-draft]
+    paths: [.github/workflows/itch-draft.yml]
+permissions:
+  contents: read
+concurrency:
+  group: pocket-pop-itch-draft
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'dennis-nmlee/pocket-pop-v2' && github.actor == 'dennis-nmlee' && github.triggering_actor == 'dennis-nmlee'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      GAME_REF: f81209a4424cd6562f1e8290ad32cd52b7c69485
+      GAME_SHA: 7e89bf10281fc1c3c83adc6384ec1ad96829c6854d996fda24781e084f7e3228
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Read the tested V2 release
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ env.GAME_REF }}
+          persist-credentials: false
+      - name: Stage only the 71 tested HTML5 files
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          test "$(git rev-parse HEAD)" = "$GAME_REF"
+          stage="$RUNNER_TEMP/game"
+          mkdir "$stage"
+          files=(
+            OFL.txt app.webmanifest apple.webp bay.webp beach.webp birthday.webp car.webp
+            cues.js dog.webp fossil.webp game.js glass.webp i{0..8}.webp
+            icon-{180,192,512}.png index.html kitchen.js mem-{party,plate}.webp mud.webp
+            party{0,1,2}.mp3 partyend.webp plate.webp pop.css pop.woff sand.webp
+            seaside.css seaside.js sheep.webp shine.js shoe.webp smash.js swipe{0..5}.mp3
+            table.webp taps.mp3 thumb{1,2,4,5,7,8,9,11,12,14,15,17,18,20,21,23,24,25}.webp
+            workshop.js world.js
+          )
+          for f in "${files[@]}"; do
+            test -f "$f" && test ! -L "$f" || exit 1
+            install -m 0644 "$f" "$stage/$f"
+          done
+          cd "$stage"
+          test "$(find . -type f | wc -l)" = 71
+          sha256sum * > "$RUNNER_TEMP/game.sha256"
+          echo "$GAME_SHA  $RUNNER_TEMP/game.sha256" | sha256sum -c -
+          echo "Verified release $GAME_REF including all 10 audio files" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check official Butler and preview the payload without credentials
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 75 \
+            https://broth.itch.zone/butler/linux-amd64/15.32.0/archive/default -o butler.zip
+          unzip -p butler.zip butler > butler
+          sha256sum butler
+          chmod 700 butler
+          ./butler version | tee version.txt
+          grep -F '15.32.0' version.txt
+          ./butler push --dry-run game preview/dry-run:html5
+          echo "Dry run only. No account access or upload." >> "$GITHUB_STEP_SUMMARY"
