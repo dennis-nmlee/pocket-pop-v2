@@ -560,7 +560,8 @@ window.workshop = function(index,round,api){
         let change=turn(a-prev),diff=turn(goal-angle)
         if(locked&&Math.sign(diff)!==Math.sign(change)){prev=a;return}
         locked=false
-        if(Math.abs(change)>.01){
+        if(Math.abs(change)<=.01)return; // Keep the last accepted angle for slow, precise turns.
+        {
           api.stroke?.(20,px)
           const current=Math.floor(angle*8);angle+=change
           if(Math.abs(turn(goal-angle))<.16*assist()||(Math.sign(diff)===Math.sign(change)&&Math.abs(diff)<Math.abs(change))){

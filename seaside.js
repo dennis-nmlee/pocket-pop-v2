@@ -3,6 +3,12 @@
 'use strict';
 const code=['yue','zh','en','es','pt','ja','ko'],tags=['yue-Hant-HK','zh-Hans-CN','en','es','pt-BR','ja','ko'],names=['粵語','简体中文','English','Español','Português','日本語','한국어'];
 const copy={
+ lastToy:'分享最後一件玩具|分享最后一个玩具|Share last toy|Compartir el último juguete|Enviar o último brinquedo|最後のおもちゃを贈る|마지막 장난감 보내기',
+ listen:'撳吓聽聲|点一下听声音|Tap to listen|Toca para escuchar|Toque para ouvir|タップして聞く|눌러서 듣기',
+ replay:'再玩一次，唔計金幣|再玩一次，不计金币|Replay for fun · no coins|Repetir sin monedas|Rejogar sem moedas|コインなしでもう一度|코인 없이 다시 하기',
+ sendPop:'最後嗰粒，想留畀邊個？|最后一个泡泡，想留给谁？|Who gets the last pop?|¿Para quién es la última burbuja?|Pra quem vai a última bolha?|最後のひとつ、誰にあげる？|마지막 하나는 누구에게 줄까요?',
+ chooseReply:'揀份回禮|选择回礼|Choose a gift to send back|Elige otro regalo|Escolha um presente de volta|お返しを選ぼう|답례 선물 고르기',
+ finished:'今日七下，玩晒喇！|今天的七次都完成啦！|All seven done!|¡Completaste los siete!|Você fez os sete!|7つ全部クリア！|일곱 번 모두 성공!',
  pop:'最後嗰粒留咗畀你篤！|最后一个泡泡，留给你戳！|I saved the last pop for you.|La última burbuja es para ti.|A última bolha é sua.|最後のひとつ、残しておいたよ！|마지막 하나는 네 거야!',
  gear:'最後個齒輪，交畀你喇！|最后一个齿轮交给你！|One last gear. Make it tick!|¡Falta una rueda! Dale vida.|Falta uma engrenagem!|最後の歯車をはめてね！|마지막 톱니바퀴를 끼워 줘!',
  heart:'推冧第一塊，睇吓會點！|推倒第一块，看看会怎样！|Tip the first domino.|Tira la primera ficha.|Derrube a primeira peça.|最初のドミノを倒してね。|첫 도미노를 밀어 봐.',
@@ -146,10 +152,19 @@ function stop(){
  for(let a of voices)try{a.stop()}catch{}
  voices.clear()
 }
-function readBytes(name){return fetch(assets+name+'.mp3').then(r=>{if(!r.ok)throw Error('sound');return r.arrayBuffer()})}
+async function readBytes(name){
+ const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),6500);
+ try{
+  const r=await fetch(assets+name+'.mp3',{signal:ctrl.signal});
+  if(!r.ok)throw Error('sound');
+  return await r.arrayBuffer()
+ }finally{clearTimeout(timeout)}
+}
 function startAudio(){
  try{
-  if(!audio||audio.state==='closed'){audio=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});buf.clear()}
+  if(!audio||audio.state==='closed'){
+   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+   audio=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});buf.clear()}
   if(audio.state!=='running')audio.resume().catch(()=>{});
   return audio
  }catch{return null}
@@ -191,12 +206,23 @@ function mount(config={}){
  let roundNo=0;
  const turns=Array.from({length:7},(_,i)=>['pop','gear','heart','wish','pop','heart','gear'][(seed+i)%7]);
  if(isDay)type=turns[0];
- let recipe=config.recipe||[0,2,1],phase='toy',id=0,version=0,af=0,closing=false,tt=0,hit=-1,animator=null;
+ let explicit=false,pendingMix=false,replying=false;
+ const recipeKey='pocket.pop.v2.recipe.1';
+ function readRecipe(){
+  try{let r=localStorage.getItem(recipeKey);if(/^[0-5]{3}$/.test(r||''))return Array.from(r,Number)}catch{}
+  return [0,2,1]
+ }
+ let recipe=config.recipe||(fromSite?[0,2,1]:readRecipe()),phase='toy',id=0,version=0,af=0,closing=false,tt=0,hit=-1,animator=null;
+ const incoming={type,messages,recipe:recipe.slice()};
+ function restore(){
+  if(phase!=='choose'){choose();return}
+  replying=false;create=false;type=incoming.type;messages=incoming.messages;recipe=incoming.recipe.slice();paintTop();done()
+ }
  const ui=el(fromSite?'section':'dialog','ppg'),trn=k=>tr(lang,k),hero=new Image(),url=()=>rootURL+'g/'+type+'/#v=1&lang='+code[lang]+(type==='mix'?'&r='+recipe.join(''):type==='wish'?'&m='+messages:'');
  hero.src=assets+'birthday.webp';
  const popRoot=el('div','pp-inner'),top=el('div','pp-top'),body=el('div','pp-body');
  document.body.append(ui);ui.append(popRoot);popRoot.append(top,body);if(!fromSite)ui.showModal();
- function clear(){version++;cancelAnimationFrame(af);clearTimeout(id);animator?.();animator=null;stop();body.replaceChildren();ui.scrollTop=0}
+ function clear(){version++;pendingMix=false;cancelAnimationFrame(af);clearTimeout(id);animator?.();animator=null;stop();body.replaceChildren();ui.scrollTop=0}
  const shut=()=>{if(closing)return;closing=true;clear();current=null;if(!fromSite)ui.close();ui.remove();onClose()};
  current=shut;
  ui.addEventListener('cancel',ev=>{ev.preventDefault();shut()});
@@ -209,9 +235,15 @@ function mount(config={}){
  function change(){if(phase==='choose')choose();else if(phase==='done')done();else render()}
  function paintTop(){
   top.replaceChildren();ui.lang=tags[lang];
-  if(fromSite){select(top,names,lang,j=>{lang=j;document.documentElement.lang=tags[j];paintTop();change()},'Language')}
+  if(fromSite){
+   if(replying)btn(top,'‹ '+trn('close'),restore,'pp-control pp-back');
+   document.title='Pocket Pop • '+trn(type);
+   select(top,names,lang,j=>{explicit=true;lang=j;document.documentElement.lang=tags[j];paintTop();change()},'Language')
+  }
   else btn(top,'‹ '+trn('close'),shut,'pp-control');
-  let sound=btn(top,(mute?'◌ ':'♪ ')+trn(mute?'off':'on'),()=>{mute=!mute;stop();if(!mute)startAudio();paintTop();if(fromSite)try{localStorage.setItem('pocket.pop.v2.gift.mute',String(mute))}catch{}},'pp-control');
+  let sound=btn(top,(mute?'◌ ':'♪ ')+trn(mute?'off':'on'),()=>{mute=!mute;stop();if(!mute)startAudio();paintTop();
+   if(pendingMix){if(mute)done();else render()}
+   if(fromSite)try{localStorage.setItem('pocket.pop.v2.gift.mute',String(mute))}catch{}},'pp-control');
   sound.setAttribute('aria-label',trn(mute?'light':'mute'));sound.setAttribute('aria-pressed',String(!mute))
  }
  function clearLink(){body.querySelector('.pp-copy')?.remove()}
@@ -224,26 +256,36 @@ function mount(config={}){
   catch{let field=el('input','pp-url');field.value=link;field.readOnly=true;line.append(field);field.focus();field.select()}
  }
  function choose(){
-  clear();phase='choose';title('choose');const grid=el('div','pp-grid');body.append(grid);
+  clear();phase='choose';popRoot.classList.remove('pp-finish');title(replying?'chooseReply':'choose');const grid=el('div','pp-grid');body.append(grid);
   types.forEach((item,index)=>{
-   let b=btn(grid,'',()=>{type=item;create=true;render()},'pp-tile');
+   let b=btn(grid,'',()=>{type=item;create=true;if(replying){if(item==='mix')recipe=readRecipe();paintTop()}render()},'pp-tile');
    let can=el('canvas','pp-small');can.width=can.height=380;toy(can.getContext('2d'),item,2,-1,true);b.append(can,el('span','',trn(labels[index])))
   })
  }
  function mixer(){
   let card=el('div','pp-mixer');body.append(card);card.append(el('div','',trn('layers')));let row=el('div','pp-layers');card.append(row);
-  recipe.forEach((v,j)=>select(row,tones.map(trn),v,q=>{stop();recipe[j]=q},trn('sound')+' '+(j+1)));
+  recipe.forEach((v,j)=>select(row,tones.map(trn),v,q=>{stop();recipe[j]=q;try{localStorage.setItem(recipeKey,recipe.join(''))}catch{}},trn('sound')+' '+(j+1)));
   btn(card,'▶  '+trn('play'),async ev=>{let b=ev.currentTarget;stop();if(mute){mute=false;paintTop()}let ctx=startAudio();if(!ctx){b.textContent=trn('fail');return}b.textContent=trn('ready');try{await texture(recipe,ctx.destination);b.textContent='▶  '+trn('play')}catch{b.textContent=trn('fail')}},'pp-control')
  }
  function done(){
   clear();phase='done';popRoot.classList.add('pp-finish');
-  title(type==='wish'?wishes[messages]:'thanks');const spacer=el('div','pp-space');body.append(spacer);
+  title(isDay?'finished':type==='wish'?wishes[messages]:'thanks');
+  if(isDay)body.lastChild.textContent='7/7  ·  '+trn('finished');
+  // Keep the finished toy visible while the reward art downloads.
+  const spacer=el('div','pp-space');body.append(spacer);
+  const tile=el('canvas','pp-final');tile.width=tile.height=760;
+  const c=tile.getContext('2d');c.scale(2,2);toy(c,type,2,2,true,seed);spacer.append(tile);
+  const showHero=()=>{if(phase==='done'&&spacer.isConnected&&hero.naturalWidth){
+   tile.remove();hero.alt='';hero.className='pp-hero';spacer.append(hero)
+  }};
+  hero.onload=showHero;showHero();
   const tail=el('div','pp-tail');body.append(tail);
-  if(fromSite)btn(tail,trn('go')+'  ›',()=>{location.assign('../../#play='+code[lang])});
+  if(fromSite)btn(tail,trn('go')+'  ›',()=>{location.assign('../../#play='+code[lang]+(explicit?'&select=1':'')+(mute?'&quiet=1':''))});
   else btn(tail,trn('again'),()=>{if(isDay){roundNo=0;type=turns[0]}render()});
   const row=el('div','pp-row');tail.append(row);
   if(fromSite)btn(row,'↻ '+trn('again'),render,'pp-control');
-  btn(row,'♡ '+trn(fromSite?'reply':'share'),send,'pp-control');
+  if(fromSite&&!replying)btn(row,'♡ '+trn('reply'),()=>{replying=true;paintTop();choose()},'pp-control');
+  else btn(row,'♡ '+trn(isDay?'lastToy':'share'),send,'pp-control');
   if(!window.PocketPopNative)btn(row,(window.MediaRecorder?'▷ '+trn('clip'):'↓ '+trn('photo')),makeClip,'pp-control')
  }
  function render(){
@@ -261,21 +303,31 @@ function mount(config={}){
     tt=(ts-begin)/1000;let age=hit<0?-1:tt-hit;c.clearRect(0,0,380,380);toy(c,type,tt,age,light,seed);
     if(!light&&!(hit>=0&&tt-hit>2))af=requestAnimationFrame(draw)
    }
-   draw(begin);if(type==='wish'&&create)select(body,wishes.map(trn),messages,n=>messages=n,trn('candle'));else title(type);
+   draw(begin);if(type==='wish'&&create)select(body,wishes.map(trn),messages,n=>messages=n,trn('candle'));else title(type==='pop'&&(!fromSite||replying)&&!isDay?'sendPop':type);
    async function respond(){
     if(hit>=0)return;
     const turn=version;hit=tt;window.PocketPopTouch?.('success');
     if(light){c.clearRect(0,0,380,380);toy(c,type,2,2,true,seed)}
     const ctx=mute?null:startAudio();
-    if(ctx&&type==='mix'){
-     try{await texture(recipe,ctx.destination)}catch{if(version===turn){hit=-1;body.querySelector('.pp-caption').textContent=trn('fail')}return}
+    if(!mute&&type==='mix'){
+     const caption=body.querySelector('.pp-caption');pendingMix=true;
+     caption.textContent=trn('ready');
+     try{
+      if(!ctx)throw Error('audio');
+      await texture(recipe,ctx.destination);
+      if(version!==turn)return;
+      pendingMix=false;caption.textContent=trn(type)
+     }catch{
+      if(version===turn){render();body.querySelector('.pp-caption').textContent=trn('fail')}
+      return
+     }
     }else if(ctx)soundEffect(type,ctx,ctx.destination,ctx.currentTime+.008);
     if(version===turn)id=setTimeout(()=>{
      if(isDay&&roundNo+1<turns.length){type=turns[++roundNo];render()}else done()
-    },type==='mix'&&!mute?4380:light?420:type==='heart'?1830:1220)
+    },type==='mix'&&!mute?4380:light&&mute?420:type==='heart'?1830:1220)
    }
   }
-  if(create){btn(body,'♡  '+trn('share'),send);if(!fromSite)btn(body,trn('choose'),choose,'pp-control')}
+  if(create){btn(body,'♡  '+trn('share'),send);if(!fromSite||replying)btn(body,trn('choose'),choose,'pp-control')}
   else if(!fromSite&&!isDay)btn(body,trn('share'),send,'pp-control')
  }
  function makeClip(){clear();phase='clip';popRoot.classList.remove('pp-finish');let guard=version;
@@ -305,14 +357,15 @@ function standalone(){
  mount({type,lang:l,light:!!saved.light||matchMedia('(prefers-reduced-motion:reduce)').matches,mute:muted||saved.mode===0,fromSite:true,recipe:/^[0-5]{3}$/.test(r||'')?[...r].map(Number):undefined,messages:/^[0-2]$/.test(m||'')?Number(m):0})
 }
 window.Seaside={
+ dismiss(){current?.()},
  label:tr,
  open(type,lang,light,mute,close){
   const day=type==='day';mount({type:day?dailyType():type,lang,light,mute,isDay:day,seed:day?dayNumber()%7:0,create:type==='mix',onClose:close})
  },
- album(n,l){
-  const imgs=['thumb4','apple','thumb14','plate','partyend'],ids=[4,9,14,19,25];
+ album(n,l,names=[]){
+  const imgs=['thumb4','thumb9','thumb14','mem-plate','mem-party'],ids=[4,9,14,19,25];
   return '<div class="pp-actions"><button data-do="gifts">♡ '+tr(l,'gifts')+'</button><button data-do="day">☀ '+tr(l,'day')+'</button></div>'+
-   (n>=5?'<h3>'+tr(l,'scenes')+'</h3><div class="pp-mem">'+ids.map((j,i)=>n>=j+1?'<button aria-label="'+tr(l,'scenes')+' '+(i+1)+'" data-do="mem'+i+'"><img src="'+imgs[i]+'.webp" alt=""><span>✦</span></button>':'').join('')+'</div>':'')
+   (n>=5?'<h3>'+tr(l,'scenes')+' · '+tr(l,'listen')+'</h3><div class="pp-mem">'+ids.map((j,i)=>n>=j+1?'<button aria-label="'+tr(l,'listen')+' · '+(names[i]||tr(l,'scenes')+' '+(i+1))+'" data-do="mem'+i+'"><img src="'+imgs[i]+'.webp" alt=""><span>♪</span></button>':'').join('')+'</div>':'')
  },
  draw:toy
 };
@@ -334,6 +387,9 @@ function movie(canvas,hero,type,seed,lang,msg,recipe,ctx,complete){
   const line=done?tr(lang,type==='wish'?wishes[msg]:'thanks'):'Pocket Pop';c.strokeText(line,360,165,643);c.fillText(line,360,165,643);
   c.fillStyle='#fffcef';c.beginPath();c.roundRect(42,1015,636,141,45);c.fill();
   c.fillStyle='#073674';c.font='700 46px Pop,sans-serif';c.fillText(done?'Pocket Pop':tr(lang,type==='wish'?wishes[msg]:type),360,1101,580)
+  c.save();c.font='700 29px Pop,sans-serif';c.lineWidth=6;c.strokeStyle='#064575';c.fillStyle='#fff';
+  const path='dennis-nmlee.github.io/pocket-pop-v2/g/'+type+'/'+(type==='mix'?'#r='+recipe.join(''):type==='wish'?'#m='+msg:'');
+  c.strokeText(path,360,1210,638);c.fillText(path,360,1210,638);c.restore()
  }
  function finish(blob,ext){if(halt)return;cancel();complete(blob,ext)}
  function fallback(){if(halt)return;frame(2.24);canvas.toBlob(b=>finish(b,'png'),'image/png')}
@@ -344,7 +400,7 @@ function movie(canvas,hero,type,seed,lang,msg,recipe,ctx,complete){
    if(!mime||!canvas.captureStream)throw Error('canvas');
    if(type==='mix'&&ctx)await Promise.all([load('swipe'+recipe[0]),load('swipe'+recipe[1]),load('taps')]);
    if(halt)return;
-   stream=canvas.captureStream(30);let mix;
+   stream=canvas.captureStream(15);let mix;
    if(ctx){mix=ctx.createMediaStreamDestination();stream.addTrack(mix.stream.getAudioTracks()[0])}
    const data=[];recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});
    recorder.ondataavailable=e=>{if(e.data?.size)data.push(e.data)};
@@ -353,7 +409,10 @@ function movie(canvas,hero,type,seed,lang,msg,recipe,ctx,complete){
    recorder.start();const ts=performance.now();
    if(mix){if(type==='mix')await texture(recipe,mix,ctx,ctx.currentTime+tap);else soundEffect(type,ctx,mix,ctx.currentTime+tap)}
    function loop(now){
-    if(halt)return;const t=(now-ts)/1000;frame(t);if(t<7.35)raf=requestAnimationFrame(loop);else if(recorder.state==='recording')recorder.stop()
+    if(halt)return;const t=(now-ts)/1000;
+    // Bound the work on slower phones so that the encoder can keep up with sound.
+    if(now-(loop.last||0)>=65){frame(t);loop.last=now}
+    if(t<7.35)raf=requestAnimationFrame(loop);else if(recorder.state==='recording')recorder.stop()
    }
    raf=requestAnimationFrame(loop)
   }catch{fallback()}

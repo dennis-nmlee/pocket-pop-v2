@@ -300,24 +300,66 @@ const finishPreview=['隻錶行得返喇！多謝你幫餅仔搞派對。試玩�
 function noteAt(i){if(i===4)return ['',finishPreview[langIndex]];return (langIndex>=3?worldPack.notes[langIndex-3]:(storyTranslations[langIndex]||notes))[i]}
 const localKey='pocket.pop.v2.preview.1';
 let saved={lang:'yue',level:0,bank:0,best:0,mode:2,music:true,light:matchMedia('(prefers-reduced-motion: reduce)').matches,style:0,bought:[0],done:[]};
+let lastRecord=null;
+const defaults={...saved};
+function readRecord(value){
+ let data={};try{data=JSON.parse(value||'{}')||{}}catch{}
+ const next={...defaults};
+ for(const k of Object.keys(next))if(typeof data[k]===typeof next[k])next[k]=data[k];
+ next.level=clamp(Math.floor(next.level)||0,0,list.length);
+ next.done=seq(next.level,i=>i);
+ for(const k of ['bank','best'])if(!Number.isSafeInteger(next[k])||next[k]<0)next[k]=0;
+ if(![0,1,2].includes(next.mode))next.mode=2;
+ if(!languages.some(x=>x.key===next.lang))next.lang='yue';
+ const owned=Array.isArray(next.bought)?next.bought:[];
+ next.bought=[...new Set([0,...owned.filter(v=>Number.isInteger(v)&&v>=0&&v<=4)])];
+ if(!next.bought.includes(next.style))next.style=0;
+ return next
+}
 try{
- const data=JSON.parse(localStorage.getItem(localKey)||'{}');
- for(const key of Object.keys(saved))if(typeof data[key]===typeof saved[key])saved[key]=data[key]
+ lastRecord=localStorage.getItem(localKey);
+ saved=readRecord(lastRecord);
+ 
 }catch{}
-saved.level=clamp(floor(saved.level)||0,0,list.length);
-saved.done=seq(saved.level,i=>i);
-if(![0,1,2].includes(saved.mode))saved.mode=2;
-if(!Array.isArray(saved.bought))saved.bought=[0];
-if(![0,1,2,3,4].includes(saved.style))saved.style=0;
-const save=()=>{try{localStorage.setItem(localKey,JSON.stringify(saved))}catch{}};
+function syncStory(){
+ let current;
+ try{current=localStorage.getItem(localKey)}catch{return false}
+ if(current===lastRecord)return false;
+ const next=readRecord(current),moved=next.level!==saved.level;
+ lastRecord=current;saved=next;
+ if(moved||!current){
+  ++session;loading=true;hold=null;job=null;game=null;finish=0;
+  window.Seaside?.dismiss?.();sound.stop();sound.score(-1);dialog.close();localize();cover()
+ }else{
+  localize();
+  if($('play').hidden)cover();
+  else{
+   updateTitle();hint(hintKey);updateChain();update();sound.stop();sound.score();
+   if(dialog.open&&!finish)pause()
+  }
+ }
+ return true
+}
+const save=()=>{
+ try{
+  // A gift can lead to a newer completed checkpoint in another tab.
+  if(localStorage.getItem(localKey)!==lastRecord){setTimeout(syncStory,0);return false}
+  const next=JSON.stringify(saved);localStorage.setItem(localKey,next);lastRecord=next
+ }catch{}
+ return true
+};
+window.addEventListener('storage',e=>{if(e.key===localKey||e.key===null)syncStory()});
+window.addEventListener('pageshow',syncStory);
+window.addEventListener('focus',syncStory);
 let level=0,job,game,time=0,prev=0,hold=null,px=0,py=0,finish=0,progress=0,loading=true,bonus=0,earned=0,hits=0,chain=0,mult=1,peak=0,last=-99,glints=[],floats=[],gate=-10,pending=0,phase=0,s=1,w=0,h=0,dpr=1,offsetX=0,offsetY=0,session=0,stamp=0;
-const cache=new Map();
+const cache=new Map(),imageFailures=new Map();
+const imageURL=name=>name+'.webp'+(imageFailures.has(name)?'?retry='+imageFailures.get(name):'');
 const getImage=name=>cache.get(name);
 function preload(name){
  let im=getImage(name);
  if(im?.complete&&im.naturalWidth)return Promise.resolve(im);
- if(!im){im=new Image();im.src=name+'.webp';cache.set(name,im)}
- return im.decode().then(()=>im).catch(()=>{if(im.naturalWidth)return im;cache.delete(name);throw Error('image '+name)})
+ if(!im){im=new Image();im.src=imageURL(name);cache.set(name,im)}
+ return im.decode().then(()=>im).catch(()=>{if(im.naturalWidth)return im;if(getImage(name)===im){cache.delete(name);imageFailures.set(name,(imageFailures.get(name)||0)+1)}throw Error('image '+name)})
 }
 const icons=seq(9,i=>'i'+i);
 const phoneWide=matchMedia('(orientation:landscape) and (max-height:560px) and (min-aspect-ratio: 7/5)');
@@ -414,7 +456,8 @@ const sound=(()=>{
    .finally(()=>clearTimeout(timeout));
   encoded.set(k,task);return task
  }
- function warm(k){
+ function warm(k,manual=false){
+  if(manual&&failure.has(k))failure.set(k,0);
   if(decoded.has(k))return Promise.resolve(decoded.get(k));
   if(pendingLoads.has(k))return pendingLoads.get(k);
   if(!ctx||ctx.state==='closed'||performance.now()<(failure.get(k)||0))return Promise.resolve(null);
@@ -549,7 +592,7 @@ const sound=(()=>{
  }
  function checkMotion(){
   if(!trail)return;
-  let rest=trail.until-now();
+  let rest=trail.until-now()+(hold!==null?.31:0);
   if(rest<=.006){fadeTrail(.27);return}
   trail.timer=setTimeout(checkMotion,max(10,rest*1000))
  }
@@ -607,6 +650,17 @@ const sound=(()=>{
   trail={id,x,moved:t,until:t+.4};
   setBed(trail,decoded.get(family));expand(trail);checkMotion()
  }
+ function prepareShelf(){
+  if(!ctx||navigator.connection?.saveData)return;
+  let next=0;
+  async function ahead(){
+   while(next<bank&&dialog.open&&$('sampleStatus')&&!document.hidden){
+    let k=next++;
+    if(!decoded.has(k)&&!encoded.has(k))await network(k);
+   }
+  }
+  ahead();ahead()
+ }
  function sampleStatus(text){let p=$('sampleStatus');if(p)p.textContent=text}
  function closeShelf(){
   if(!audition)return;
@@ -616,6 +670,10 @@ const sound=(()=>{
  }
  function sample(i,el){
   closeShelf();
+  if(el.getBoundingClientRect&&el.scrollIntoView){
+   const bounds=el.getBoundingClientRect(),top=$('sampleStatus')?.getBoundingClientRect().bottom||0;
+   if(bounds.top<top+6||bounds.bottom>dialog.getBoundingClientRect().bottom-8)el.scrollIntoView({block:'center'})
+  }
   let a=audition={el,i};el.classList.add('waiting');el.setAttribute('aria-pressed','true');
   const k=packOf(i),j=i-bounds[k],label=t(families[k])+' '+(j+1);
   sampleStatus(label+' · '+t('Loading…'));
@@ -623,7 +681,11 @@ const sound=(()=>{
    if(a!==audition)return;
    const fromCache=decoded.has(k);
    if(!fromCache)short(i,200,.68,0,'shelf');
-   warm(k).then(buf=>{
+   warm(k,true).then(async buf=>{
+    if(!buf&&a===audition&&dialog.open&&!document.hidden&&navigator.onLine!==false){
+     await new Promise(resolve=>setTimeout(resolve,180));
+     if(a===audition)buf=await warm(k,true)
+    }
     if(a!==audition||!dialog.open)return;
     if(!buf||ctx.state!=='running'){
      if(fromCache)short(i,200,.72,0,'shelf');
@@ -667,7 +729,7 @@ const sound=(()=>{
  window.addEventListener('focus',()=>{if(armed)unlock()});
  window.addEventListener('online',()=>{failure.clear();if(armed){warm(bank);score()}});
  if(saved.mode)network(bank);
- return {accompany,score,duck,unduck,solo,open,hitSound,fx,stroke,preload,stop,background,sample,closeShelf,fadeTrail,unlock}
+ return {accompany,score,duck,unduck,solo,open,hitSound,fx,stroke,preload,stop,background,sample,closeShelf,fadeTrail,unlock,prepareShelf}
 })();
 const audioOn=sound.open,play=sound.hitSound;
 let lastWhoosh=-1;
@@ -696,7 +758,7 @@ function background(){
  }
  $('wings').hidden=!wings;
  $('world').hidden=wings;
- $('world').style.backgroundImage='url("'+bg+'.webp")';
+ $('world').style.backgroundImage='url("'+imageURL(bg)+'")';
  if(!scene)return;
  b.setTransform(s*dpr,0,0,s*dpr,offsetX*dpr,offsetY*dpr);
  const top=-offsetY/s,ratio=pic.naturalHeight/600;
@@ -775,7 +837,7 @@ function burst(x,y,n,strong=false){
 function hit(x,y,p,id){
  if(finish||p<=progress||!Number.isFinite(p))return;
  x=clamp(x,12,388);y=clamp(y,12,408);hits++;stalledTime=0;sfx(id,x);
- chain=time-last<2.2?chain+1:1;last=time;peak=max(peak,chain);
+ chain=(pushTime??time)-last<2.2?chain+1:1;pushTime=null;last=time;peak=max(peak,chain);
  const old=mult;mult=min(5,1+floor(chain/5));
  const next=min(1,p);bonus+=(next-progress)*(mult-1)*24;progress=next;
  let before=earned;earned=floor(24*progress+bonus);
@@ -794,7 +856,7 @@ function hit(x,y,p,id){
   saved.bank+=earned;saved.best=max(saved.best,peak);
   if(!saved.done.includes(level))saved.done.push(level);
   saved.level=level+1;
-  save();play(83,x,.82);burst(200,201,66,true);
+  if(!save())return;play(83,x,.82);burst(200,201,66,true);
   $('combo').hidden=true;footer.hidden=true;$('win').hidden=false;
   const reaction=['✨','💥','🥞','☀️','⌚','🌿','💧','🥕','🐟','📷','🍎','🍰','🏖️','👟','🔩','🍣','🦴','💡','🎀','🍽️','🥟','💌','🐾','🎉','🍦','❤️'][level];
   $('win').innerHTML='<img src="i1.webp" alt=""> +'+earned+' <img src="i0.webp" alt=""><span aria-hidden="true" class="pp-reaction" data-face="'+reaction+'"></span>';
@@ -803,7 +865,8 @@ function hit(x,y,p,id){
 }
 const photographs=['sheep','dog','apple'];
 let stalledTime=0,lastInput=-90;
-const api={stalled:()=>stalledTime,light:()=>saved.light,photo:i=>getImage(photographs[i]),hint,stage:changeTool,hit,sfx,stroke:sound.stroke,image:getImage};
+let pushTime=null;
+const api={push:()=>{pushTime=time},stalled:()=>stalledTime,light:()=>saved.light,photo:i=>getImage(photographs[i]),hint,stage:changeTool,hit,sfx,stroke:sound.stroke,image:getImage};
 let holdClock=0;
 async function start(n){
  if(n>=list.length){finale();return}
@@ -815,11 +878,11 @@ async function start(n){
  $('number').textContent=(level+1)+' / '+list.length;
  sound.accompany();
  $('play').classList.toggle('washing',job.bg==='car');resize();
- lastInput=-90;stalledTime=0;phase=hits=progress=bonus=earned=peak=chain=time=finish=pending=0;stamp=-1;mult=1;glints=[];floats=[];gate=last=lastWhoosh=-99;prev=0;
+ pushTime=null;lastInput=-90;stalledTime=0;phase=hits=progress=bonus=earned=peak=chain=time=finish=pending=0;stamp=-1;mult=1;glints=[];floats=[];gate=last=lastWhoosh=-99;prev=0;
  update();hint('');$('loading').hidden=true;
  let delay=setTimeout(()=>{if(loading&&session===turn)$('loading').hidden=false},360);
  try{
-  await Promise.all([...icons,job.bg,...(job.bg==='car'?['mud',...(w>s*401?['beach']:[])]:[])].map(preload));
+  await Promise.all([...icons.slice(0,7),job.bg,...(job.bg==='car'?['mud',...(w>s*401?['beach']:[])]:[])].map(preload));
   if(session!==turn)return;
   loading=false;game=window[job.fn](job.idx,0,api);background();draw(0);
   if(!saved.light)$('title').animate([{transform:'scale(.86)',opacity:.78},{transform:'scale(1.07)'},{transform:'scale(1)',opacity:1}],{duration:355});
@@ -878,7 +941,7 @@ function draw(dt){
  c.setTransform(s*dpr,0,0,s*dpr,offsetX*dpr,offsetY*dpr);c.save();c.lineCap=c.lineJoin='round';
  game.draw(c,time,dt);c.restore();
  if(job.bg==='car'&&!saved.light)bubbles();
- if(job.bg==='car'&&!hits&&hold===null)guide();
+ if(job.bg==='car'&&!hits&&hold===null&&stalledTime<4)guide();
  drawFx()
 }
 function loop(now){
@@ -890,9 +953,9 @@ function loop(now){
   time+=dt;
   const wall=performance.now();
   let step=hold!==null&&usesHold()?clamp((wall-holdClock)*.001,0,1.2):min(dt,.05);
-  if(!finish&&(hold!==null||time-lastInput<.75))stalledTime+=dt;
+  if(!finish)stalledTime+=dt;
   holdClock=wall;draw(step);
-  if(time-last>2.2&&!$('combo').hidden)$('combo').hidden=true;
+  if((pushTime??time)-last>2.2&&!$('combo').hidden)$('combo').hidden=true;
   if(finish&&time-finish>1.58){
    if(saved.level===list.length)finale();else postcard();
   }
@@ -944,14 +1007,14 @@ function fit(){
 window.addEventListener('resize',fit);
 window.visualViewport?.addEventListener('resize',fit);
 window.addEventListener('pageshow',fit);
-document.addEventListener('visibilitychange',()=>{release();prev=0;if(document.hidden)sound.background();else sound.unlock()});
+document.addEventListener('visibilitychange',()=>{release();prev=0;if(document.hidden)sound.background();else{syncStory();sound.unlock()}});
 const button=(label,action,more='')=>'<button class="wide '+more+'" data-do="'+action+'">'+label+'</button>';
 const money=n=>'<span class="money"><img src="i0.webp" alt="'+t('Coins')+'">'+n.toLocaleString('en-US')+'</span>';
 
-function show(title,body,close=true){
+function show(title,body,close=true,caption=''){
  dialog.classList.toggle('note',!close);
  release();sound.fadeTrail(.1);sound.closeShelf();
- $('panel').innerHTML='<div class="paneltop"><h2>'+title+'</h2>'+(close?'<button class="close" data-do="close" aria-label="'+t('Close')+'">×</button>':'')+'</div>'+body;
+ $('panel').innerHTML='<div class="paneltop"><h2>'+title+'</h2>'+(close?'<button class="close" data-do="close" aria-label="'+t('Close')+'">×</button>':'')+caption+'</div>'+body;
  if(!dialog.open)dialog.showModal();dialog.scrollTop=0
 }
 const modes=['Off','ASMR only','All sounds'];
@@ -973,7 +1036,8 @@ function shop(){
 }
 function sampleMenu(){
  sound.solo(true);
- show(t('Sound shelf'),'<p id="sampleStatus" role="status">'+t('Tap to hear a full sound, even when game audio is off.')+'</p>'+families.map((name,k)=>'<h3>'+t(name)+'</h3><div class="sounds">'+seq(bounds[k+1]-bounds[k],j=>'<button class="sample" aria-label="'+t(name)+' '+(j+1)+'" data-do="cue'+(bounds[k]+j)+'">'+(j+1)+'</button>').join('')+'</div>').join('')+button(t(saved.level===list.length?'Birthday album':'Settings'),saved.level===list.length?'choose':'pause','prime'))
+ show(t('Sound shelf'),families.map((name,k)=>'<h3>'+t(name)+'</h3><div class="sounds">'+seq(bounds[k+1]-bounds[k],j=>'<button class="sample" aria-label="'+t(name)+' '+(j+1)+'" data-do="cue'+(bounds[k]+j)+'">'+(j+1)+'</button>').join('')+'</div>').join('')+button(t(saved.level===list.length?'Birthday album':'Settings'),saved.level===list.length?'choose':'pause','prime'),true,'<p id="sampleStatus" role="status">'+t('Tap to hear a full sound, even when game audio is off.')+'</p>')
+ sound.prepareShelf();
 }
 
 function previewImg(it,i){
@@ -1065,7 +1129,7 @@ dialog.addEventListener('click',e=>{
  if(!['sound','music','retry','next'].includes(v))play(82,200,.5);
  if(v==='close'){sound.closeShelf();dialog.close()}
  if(v==='next'&&finish)start(saved.level);
- if(v==='retry')start(level);
+ if(v==='retry'){if(typeof window[job.fn]!=='function')location.reload();else start(level)}
  if(v==='sound'||v==='music'){
   if(v==='sound'){sound.stop();saved.mode=(saved.mode+2)%3;if(saved.mode)play(14)}
   else if(saved.mode!==2){saved.mode=2;saved.music=true}
@@ -1082,6 +1146,7 @@ dialog.addEventListener('click',e=>{
   saved.level=0;saved.done=[];save();dialog.close();sound.score(-1);cover()
  }
  if(v.startsWith('style')){
+  if(syncStory())return;
    let n=+v.slice(5),cost=[0,100,360,750,1300][n];
    if(!saved.bought.includes(n)){if(saved.bank<cost)return;saved.bank-=cost;saved.bought.push(n);play(80)}
    saved.style=n;save();update();shop()

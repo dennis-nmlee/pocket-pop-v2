@@ -25,13 +25,13 @@ Play **26 different games** from Car Wash to Safe Cracker. Each appears once. Al
 - Tap **Start the party**. Use one finger and follow the hint on each screen.
 - Chain five moves to double action coins. The multiplier goes up to 5×. Tap the coin counter to buy new trails.
 - Tap the gear to change the music and effects, or browse **80 ASMR sounds** across six groups. Music gets quieter while you swipe. The sound shelf plays previews on their own, even with game audio off.
-- Finished games are saved in your browser. Clear all 26 to see the ending. You can deliberately start a fresh story from the album and keep your coins, trails and best chain.
+- Finished games are saved in your browser. Clear all 26 to see the ending. You can deliberately start a fresh story from the album and keep your coins, trails, sound memories and best chain. After the ending, replay any of the 26 activities from the album for fun. Replays award no coins and keep the ending unlocked.
 
 ## Play a gift
 
 [One last bubble](g/pop/) · [Watch gear](g/gear/) · [Domino heart](g/heart/) · [Birthday candle](g/wish/) · [Sound card](g/mix/)
 
-Open the star during play to find all five and a rotating seven-touch daily toy. A sound card combines two textures and a finishing touch. Share a preset link from a gift or make a vertical replay after playing. Video export depends on browser recording support. A still image is available as a fallback.
+Open the star during play to find all five and a rotating seven-touch daily toy. A sound card combines two textures and a finishing touch. The mixer remembers your last combination on this device. Send a different gift back, share a preset link or make a vertical replay after playing. Video export depends on browser recording support. A still image is available as a fallback.
 
 Gifts, daily toys and replays leave story progress and coins unchanged. No account, referrals, contact uploads or analytics. The original site, this edition and the preview each have their own save. The preview ends at the watch and links to the full birthday story from the support page.
 
