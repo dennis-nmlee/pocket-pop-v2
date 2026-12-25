@@ -4,9 +4,44 @@
 <meta name="theme-color" content="#088fec"><title>Pocket Pop · 最後嗰粒留咗畀你篤！ · I saved the last pop for you.</title>
 <meta property="og:title" content="最後嗰粒留咗畀你篤！ · I saved the last pop for you."><meta property="og:type" content="website">
 <meta property="og:description" content="Pocket Pop · 點一下就玩得 · A tiny playable gift">
-<meta property="og:image" content="https://dennis-nmlee.github.io/pocket-pop-v2/thumb5.webp">
+<meta property="og:image" content="https://dennis-nmlee.github.io/pocket-pop-v2/card-pop.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="One bubble left to pop">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://dennis-nmlee.github.io/pocket-pop-v2/card-pop.jpg">
 <meta property="og:url" content="https://dennis-nmlee.github.io/pocket-pop-v2/g/pop/">
 <link rel="icon" href="../../i3.webp"><style>@font-face{font-family:Pop;src:url(../../pop.woff);font-weight:700;font-display:swap}</style>
-<link rel="stylesheet" href="../../seaside.css?v=31"></head>
-<body id="pp-gift" data-toy="pop"><noscript>Enable JavaScript to play Pocket Pop.</noscript>
-<script src="../../cues.js"></script><script src="../../seaside.js?v=31"></script></body></html>
+<style>
+#ppBoot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:linear-gradient(155deg,#48d7fb,#0076dc);z-index:2147483647;font:700 18px/1.3 system-ui,sans-serif;color:white;text-align:center;padding:12px}
+#ppBoot strong{font-size:clamp(26px,10vw,48px);letter-spacing:-1px;color:white;text-shadow:0 3px 0 #0460bc}
+#ppBoot button{min-height:48px;min-width:128px;border:2px solid white;border-radius:25px;color:#13355c;background:#ffdf56;padding:10px 20px;font:inherit;box-shadow:0 4px 0 #ad681f}
+#ppBoot [hidden]{display:none!important}
+</style>
+<script>
+window.ppStartup=(function(){
+ let failed=false,ready=false;
+ const params=new URLSearchParams(location.hash.slice(1));
+ let l=params.get('play')||params.get('lang');
+ if(!l)try{l=JSON.parse(localStorage.getItem('pocket.pop.v2.'+(location.pathname.endsWith('demo.html')?'preview':'story')+'.1')).lang}catch{}
+ const i=Math.max(0,['yue','zh','en','es','pt','ja','ko'].indexOf(l));
+ function notice(){
+  if(ready)return;
+  const root=document.getElementById('ppBoot');
+  if(!root)return;
+  const b=document.getElementById('bootRetry');
+  root.querySelector('span').textContent=['載入得有啲慢','加载有点慢','Taking a little longer','Tarda un poco más','Demorando um pouco','読み込みに時間がかかっています','로딩이 지연되고 있어요'][i];
+  b.textContent=['再試一次','重新加载','Try again','Reintentar','Tentar novamente','再読み込み','다시 시도'][i];
+  b.onclick=()=>location.reload();b.hidden=false
+ }
+ const fail=e=>{if(e.target?.tagName==='SCRIPT'||e.target?.rel==='stylesheet'||e.error){failed=window.ppBootFailed=true;notice()}};
+ window.addEventListener('error',fail,true);
+ const timer=setTimeout(notice,9000);
+ return function(ok){
+  window.removeEventListener('error',fail,true);clearTimeout(timer);
+  if(!failed&&ok){ready=true;document.getElementById('ppBoot').remove()}else notice()
+ }
+})();
+</script>
+<link rel="stylesheet" href="../../seaside.css?v=32"></head>
+<body id="pp-gift" data-toy="pop"><div id="ppBoot" role="status"><strong>Pocket Pop</strong><span>•••</span><button id="bootRetry" hidden></button><noscript>Enable JavaScript to play Pocket Pop.</noscript></div><noscript>Enable JavaScript to play Pocket Pop.</noscript>
+<script src="../../cues.js"></script><script src="../../seaside.js?v=32"></script><script>ppStartup(typeof cues!=='undefined'&&!!document.querySelector('.ppg'))</script></body></html>
