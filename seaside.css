@@ -1,0 +1,50 @@
+#pp-gift{margin:0;background:#098deb;overflow:hidden}
+.ppg,.ppg *{box-sizing:border-box;font:700 16px/1.26 Pop,"Trebuchet MS",sans-serif;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.ppg,.ppg[open]{border:0;outline:0;padding:0;margin:0;position:fixed;inset:0;max-width:none;max-height:none;width:100%;height:100dvh;color:white;overflow:auto;background:radial-gradient(ellipse at 50% 45%,#69eeef,#19bdeb 60%,#0673e2);box-shadow:none;border-radius:0}
+.ppg .pp-inner{width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));position:relative;isolation:isolate;overflow:hidden}
+.pp-inner:before{content:'';position:absolute;width:160vmax;height:160vmax;left:50%;top:50%;z-index:-2;transform:translate(-50%,-50%);background:repeating-conic-gradient(from 5deg,#fff1 0 8deg,transparent 8deg 20deg);mask-image:radial-gradient(#0009,#0002)}
+.pp-inner:after{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 15% 19%,#fff1 15px,#fefeff6b 18px,#fff0 20px) 0 0/199px 271px,radial-gradient(ellipse at 80% 70%,#fff0 22px,#ffffff42 29px,#fff0 31px) 0 0/267px 305px;pointer-events:none}
+.ppg .pp-finish{background:#00a6e5 url(birthday.webp) center center/auto 100% no-repeat}
+.pp-finish:before,.pp-finish:after{display:none}
+.ppg .pp-top,.ppg .pp-row,.pp-actions,.pp-mem,.pp-layers{width:100%;max-width:490px;display:flex;justify-content:space-between;align-items:center;gap:7px}
+.ppg .pp-body{display:flex;align-items:center;justify-content:center;flex:1;flex-direction:column;width:100%;gap:clamp(8px,1.9dvh,20px);max-width:475px}
+.ppg button,.ppg a,.ppg select,.pp-actions button,.pp-mem button,.pp-share{cursor:pointer;border:0;outline-offset:3px;touch-action:manipulation;text-decoration:none}
+.ppg button:active,.ppg a:active{transform:scale(.97)}
+.ppg button:focus-visible,.ppg select:focus-visible,.ppg a:focus-visible{outline:3px solid #fff566}
+.ppg .pp-control,.ppg .pp-select,.pp-actions button{border-radius:23px;min-height:44px;color:white;font-size:clamp(13px,3.65vw,16px);background:#064777e8;border:2px solid #fffd;padding:8px 14px;box-shadow:0 3px 0 #063b6c4d}
+.ppg select{appearance:auto;max-width:100%;min-width:0}
+.ppg .pp-mark{font-size:clamp(30px,min(10.2vw,6.5dvh),54px);letter-spacing:-.055em;transform:rotate(-4deg);color:white;-webkit-text-stroke:.12em #143f7b;paint-order:stroke fill;filter:drop-shadow(0 5px #13396d)}
+.ppg .pp-mark span{font:inherit;color:#ffdf48}
+.ppg .pp-toy{outline-offset:-5px;background:none;width:min(96vw,51dvh,450px);padding:0;max-width:100%;aspect-ratio:1;display:block;touch-action:none}
+.ppg .pp-board,.ppg .pp-small,.ppg .pp-film{display:block;position:relative;width:100%;height:auto;inset:auto;background:none}
+.ppg .pp-film{width:min(80vw,38dvh,360px);border-radius:20px;box-shadow:0 4px 14px #0258824d}
+.ppg .pp-caption,.ppg .pp-mixer,.ppg .pp-copy{font-size:clamp(17px,min(5.6vw,3.5dvh),26px);text-align:center;color:#104171;background:#fffbee;border:3px solid #fff;padding:12px 19px;border-radius:23px;box-shadow:0 5px 0 #197ea994,0 6px 22px #09608036;max-width:100%}
+.ppg .pp-finish .pp-caption{margin-top:4vh}
+.ppg .pp-space{flex:1;min-height:30dvh}
+.ppg .pp-tail{width:100%;display:grid;justify-items:center;gap:16px;padding-bottom:2dvh}
+.ppg .pp-button{display:block;border-radius:40px;text-align:center;font-size:clamp(16px,min(5.4vw,3.5dvh),24px);line-height:1.18;padding:13px 23px;color:white;text-shadow:0 2px 1px #b41348;background:linear-gradient(#ff8269,#fd3f63 70%,#fc316e);border:3px solid #fff;box-shadow:0 5px 0 #c62858,0 7px 18px #0c547c55;min-height:48px}
+.ppg .pp-row{justify-content:center;flex-wrap:wrap;gap:8px}
+.ppg .pp-grid{width:min(100%,51dvh);display:grid;grid-template-columns:repeat(2,1fr);gap:11px}
+.ppg .pp-tile{padding:7px 5px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;border-radius:20px;background:#ffffffeb;color:#064572;box-shadow:0 4px 0 #0769a4}
+.ppg .pp-tile:last-child{grid-column:1/3;flex-direction:row;gap:12px}
+.ppg .pp-small{width:min(28vw,15vh,142px);aspect-ratio:1}
+.ppg .pp-tile:last-child .pp-small{width:62px}
+.ppg .pp-url{padding:7px;max-width:100%;user-select:text;-webkit-user-select:text}
+.ppg .pp-copy{font-size:15px;padding:8px}
+.ppg .pp-mixer{display:grid;gap:20px;padding:21px 10px;width:100%;justify-items:center}
+.ppg .pp-layers select{padding:6px 3px;flex:1;max-width:32%;font-size:14px}
+.pp-actions{margin:14px 0}.pp-actions button{flex:1;padding:9px 6px;background:#0874ac}
+.pp-mem{justify-content:flex-start;padding:4px 0 9px}
+.pp-mem button{width:18%;aspect-ratio:1;border:2px solid #fff;position:relative;box-shadow:0 2px 3px #09337047;border-radius:13px;overflow:hidden}
+.pp-mem img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.pp-mem span{position:absolute;right:3px;bottom:0;color:#ffec55;text-shadow:0 1px 2px #482207}
+.pp-mem button.wave img{animation:pp-wave .75s ease-out}
+@keyframes pp-wave{50%{transform:scale(1.4) rotate(9deg)}}
+#panel .pp-share{display:block;margin:11px auto 0;padding:9px 10px;min-height:44px;background:transparent;font-size:15px;line-height:1.25;color:#095b87;text-decoration:underline;text-underline-offset:4px;text-shadow:none}
+#win .pp-reaction{position:absolute;left:50%;top:110%;width:64px;height:64px;transform:translateX(-50%);border-radius:50%;box-shadow:0 3px 10px #09337055;background:#fff url(birthday.webp) 50% 29%/174% auto;border:3px solid white}
+#win .pp-reaction:after{content:attr(data-face);position:absolute;right:-18px;top:-16px;font-size:28px}
+@media(orientation:landscape) and (max-height:580px){.ppg .pp-body{flex-direction:row;flex-wrap:wrap;align-content:center;max-width:94vw}.ppg .pp-mark{display:none}.ppg .pp-toy{width:55dvh}.ppg .pp-caption{max-width:42vw}.ppg .pp-grid{width:93vw;grid-template-columns:repeat(5,1fr)}.ppg .pp-tile:last-child{grid-column:auto;flex-direction:column}.ppg .pp-small{width:22dvh}.ppg .pp-finish .pp-body{flex-direction:column;justify-content:space-between}.ppg .pp-space{display:none}.ppg .pp-tail{gap:7px}.ppg .pp-film{width:36dvh}.ppg .pp-row{width:auto}.ppg .pp-mixer{width:65%}}
+@media(prefers-reduced-motion:reduce){.pp-mem button.wave img,.ppg{animation:none!important}}
+
+.ppg .pp-mark:first-child{max-width:100%;text-align:center}
+@media(max-height:644px){.ppg .pp-toy{width:min(88vw,44dvh)}.ppg .pp-mark{font-size:min(8vw,5.5dvh)}}
+@media(min-width:720px){.ppg .pp-finish{background-image:url(birthday.webp),linear-gradient(#1eb7f8,#7be5f4,#ffe198);background-size:auto 100%,cover}}

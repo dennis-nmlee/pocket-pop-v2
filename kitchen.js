@@ -1,9 +1,20 @@
 window.kitchen=function(index,round,api){
 'use strict';
 let c,t=0,held=false,mx=0,my=0;
+const light=()=>api.light?.()===true,stalled=()=>api.stalled?.()||0,assist=()=>stalled()>=15?1.29:1;
 const TAU=Math.PI*2,{sin,cos,abs,floor,min,max,hypot}=Math;
 const seq=(n,f)=>Array.from({length:n},(_,i)=>f(i)),cl=(n)=>min(1,max(0,n)),rnd=(i)=>{let v=sin(i*74.11+161.35)*10135;return v-floor(v)};
 const sugar='#fffaf0';
+function suggest(x,y,X=x,Y=y){
+ if(stalled()<4||n>=total)return;
+ dot(x,y,24,null,'#2d4576',6);dot(x,y,24,null,'#ffe785',3);
+ if(stalled()>=8&&api.image){
+  let f=light()?.54:cl((t%1.6)/1.25);
+  c.save();c.globalAlpha=.83;
+  if(x!==X||y!==Y){c.setLineDash([4,7]);line(x,y,X,Y,'#1d3659',5);line(x,y,X,Y,'#fff',3)}
+  c.drawImage(api.image('i6'),x+(X-x)*f-9,y+(Y-y)*f-9,50,50);c.restore()
+ }
+}
 function rad(x,y,r,...colors){let g=c.createRadialGradient(x-r*.29,y-r*.42,0,x,y,r);colors.forEach((a,i)=>g.addColorStop(i/(colors.length-1),a));return g}
 function grad(y,h,...colors){let g=c.createLinearGradient(0,y,0,y+h);colors.forEach((a,i)=>g.addColorStop(i/(colors.length-1),a));return g}
 function paint(f,s,w){if(f){c.fillStyle=f;c.fill()}if(s){c.strokeStyle=s;c.lineWidth=w||1;c.stroke()}}
@@ -34,8 +45,8 @@ function across(fn,x,y,ox,oy){
  const steps=min(32,max(1,Math.ceil(hypot(x-ox,y-oy)/14)));
  for(let i=1;i<=steps;i++)fn(ox+(x-ox)*i/steps,oy+(y-oy)*i/steps);
 }
-let n=0,total=1;
-function hit(x,y,s){if(n<total)api.hit(x,y,++n/total,s)}
+let n=0,total=1,win=-1;
+function hit(x,y,s){if(n<total){api.hit(x,y,++n/total,s);if(n===total)win=t}}
 const games=[
 function pancakes(){
  const spots=seq(9,i=>({x:85+i%3*115,y:90+floor(i/3)*114,state:0,fill:0,at:0,i}));
@@ -47,7 +58,7 @@ function pancakes(){
  help();
  function finish(a){a.at=t;a.state++;hit(a.x,a.y,[0,17,57,9][a.state]);help()}
  function point(x,y,first){
-   let a=near(spots,x,y,56);if(a===active&&!first)return;active=a;if(!a)return;
+   let a=near(spots,x,y,56)||near(spots,x,y,56*assist());if(a===active&&!first)return;active=a;if(!a)return;
    if(!a.state){api.stroke?.(2,x);a.fill=min(1,a.fill+.17);if(a.fill>=1)finish(a);else api.sfx(21,x)}
    else if((a.state===1&&t-a.at>.92)||(a.state===2&&t-a.at>.48))finish(a)
  }
@@ -57,7 +68,7 @@ function pancakes(){
   box(13,13,374,368,40,grad(13,368,'#93a8b2','#63788a','#344554'),'#c6e3eb',2);
   box(22,22,356,350,34,grad(22,350,'#152538','#394455','#253247'),'#192333',4);
   for(let i=1;i<210;i++)dot(37+rnd(i)*326,45+rnd(i+91)*307,.4+rnd(i)*.9,'#fff9cc16');
-  for(const a of spots)put(a.x,a.y,0,()=>{
+  if(win<0||t-win<.37&&!light())for(const a of spots)put(a.x,a.y,0,()=>{
    let age=t-a.at,st=a.state;
    if(!st){c.setLineDash([5,7]);dot(0,0,46,'#ffe6b410','#ffdb925e',2.8);c.setLineDash([]);if(!a.fill){line(-9,0,9,0,'#ffeba3',4);line(0,-9,0,9,'#ffeba3',4);return}}
    if(st===1&&age>=.92)lit(0,0,48);
@@ -96,6 +107,24 @@ function pancakes(){
     })
    })
   }
+  if(win>=0){
+   const u=light()?1:cl((t-win)*1.2),p=cl(u*2.32);
+   put(200,212,0,()=>{
+    oval(0,70,151,61,'#88c9d2','#e2f9ff',6);oval(0,65,133,48,'#f5fbff');
+    for(let i=0;i<9;i++){
+     let y=60-16*i;
+     oval(0,y+6,110,40,'#933c1e');oval(0,y,110,40,grad(y-40,80,'#ffed95','#ffa130','#b7511b'),'#ffc665',2)
+    }
+    oval(0,-68,104,36,'#ffda75');
+    oval(0,-68,86,27,'#a84815');
+    for(let j=-2;j<=2;j++){
+      let x=j*32,y=-49-abs(j)*4,h=(148-abs(j)*27)*cl((u-.28)*1.55);
+      line(x,y,x-4,y+h,'#9f3918',16);line(x-3,y,x-7,y+h,'#f88021',7);
+      dot(x-5,y+h,7,'#ffab4b');
+    }
+    box(-30,-82,60,26,7,'#ffef9e','#fffbc2',2);sugarGem(29,-81,17,0)
+   },p)
+  }else if(stalled()>=4){let a=spots.find(a=>a.state===0)||spots.find(a=>a.state<3);if(a)suggest(a.x,a.y)}
  }
  return {draw,down:(x,y)=>point(x,y,true),move:(x,y)=>point(x,y,false),up:()=>active=null};
 },
@@ -105,7 +134,7 @@ function vegetables(){
  let cuts=[],next=0;
  total=36;hint('Tap or drag to slice the vegetables');
  function slice(row,a){
-  blade={x:a.x+15,y:row.y,at:t};a.at=t;hit(a.x,row.y,54+(n+round)%10);
+  blade={x:a.x+15,y:row.y,at:t};a.at=t;hit(a.x,row.y,54+(row.k*3+a.j%2)%13);
   if(n===32)hint('Swipe each row to serve a salad')
  }
  function aim(x,y,first){
@@ -114,7 +143,7 @@ function vegetables(){
    if(first&&row.served<0){tray=row;swipe=x}return
   }
   let a=row.bits.find(b=>b.at<0&&!b.queued&&abs(b.x-x)<24);if(!a)return;
-  api.stroke?.(18,a.x);
+  api.stroke?.([18,17,16,19,18,16][row.k],a.x);
   if(first){slice(row,a);next=t+.105}
   else {a.queued=true;cuts.push([row,a])}
  }
@@ -191,6 +220,16 @@ function vegetables(){
   if(blade&&t-blade.at<.26&&n<32)put(blade.x,blade.y-sin((t-blade.at)*13)*7,-.1,()=>{
    box(-5,-62,11,34,5,'#30435b');dot(0,-52,2,'#effaff');box(-13,-31,19,65,[2,3,1,17],grad(-31,65,'#e5f7ff','#9bbad1','#eef8ff'),'#ffffff',1.2);line(4,-28,4,29,'white',2);
   })
+  if(win>=0){
+   let u=light()?1:cl((t-win)*1.6);
+   for(let i=0;i<15;i++){
+    let x=200+110*cos(i*2.39),y=200+110*sin(i*2.39);
+    put(x,y-136*(1-u),i+u*3,()=>{oval(0,0,10,5,'#6cba45','#368048',1);line(-8,0,8,0,'#d5f386',1)})
+   }
+  }else if(stalled()>=4){
+   let row=rows.find(r=>n<32?r.bits.some(a=>a.at<0):r.served<0);
+   if(row)suggest(n<32?row.bits.find(a=>a.at<0).x:140,row.y,300,row.y)
+  }
  }
  return {draw,down:(x,y)=>aim(x,y,true),move,up:()=>tray=null};
 },
@@ -201,7 +240,7 @@ function cake(){
  hint('Trace the dotted rings with icing');
  function frost(x,y){
   let ring=rings[phase];if(!ring)return;
-  let a,range=phase===4?33:34;
+  let a,range=(phase===4?33:34)*assist();
   for(const b of ring)if(b.at<0&&!b.wait&&hypot(x-b.x,y-b.y)<range){a=b;range=hypot(x-b.x,y-b.y)}
   if(!a)return;
   api.stroke?.(phase===4?13:5,a.x);
@@ -251,6 +290,20 @@ function cake(){
    poly([-12,-22,-22,-67,22,-67,12,-22],grad(-67,45,col[0],col[1],col[2]),'#fff8',2);
    line(-10,-59,-6,-31,'#fff9',4)
   })
+  if(win>=0){
+   const f=light()?1:cl((t-win)*2.1);
+   put(200,198,-.17,()=>{
+    dot(0,0,62,'#fff2cd','#fff',5);
+    for(let i=0;i<21;i++){
+     let a=i*TAU/21;
+     dot(61*cos(a),61*sin(a),8,rad(61*cos(a),61*sin(a),8,'#fff','#ffd2cf','#f781a1'))
+    }
+    oval(0,17,28,21,'#a55232');
+    for(let i=0;i<4;i++){let a=-2.8+i*.8;oval(37*cos(a),39*sin(a)+3,9,12,'#a55232')}
+   },f)
+  }else if(stalled()>=4){
+   let a=rings[phase]?.find(b=>b.at<0&&!b.wait);if(a)suggest(a.x,a.y)
+  }
  }
  return {draw,down:frost,move:(x,y,ox,oy)=>across(frost,x,y,ox,oy)};
 },
@@ -336,7 +389,11 @@ function sushi(){
     if(pick)filling(pick.i,mx,my,115,27);
    }else{
     box(29,edge-29,342,65,22,grad(edge-29,65,'#333d27','#6c8064','#102524'));
-    for(let i=0;i<4;i++)box(20,edge+9+i*14,360,15,6,grad(edge+i*14,23,'#c58642','#fff0b0','#ba7131'));
+    for(let i=0;i<5;i++){
+      let y=edge+9+i*13.5,flex=roll*(i-2)*3;
+      box(20+flex,y,360-2*flex,14+sin(roll*3+i)*2,6,grad(y,15,'#c58642','#fff0b0','#ba7131'));
+      for(let j=0;j<4;j++)line(46+j*98+flex,y,46+j*98+flex,y+13,'#fff2ca',2.4)
+    }
     let y=edge+12-sin(t*6)*5;
     for(let i=-1;i<2;i++){let x=200+i*54;line(x-12,y+6,x,y-6,'white',5);line(x,y-6,x+12,y+6,'white',5)}
    }
@@ -352,13 +409,23 @@ function sushi(){
      }else{
       dot(0,6,38,'#19242866');dot(0,3,36,'#23322f');dot(0,0,34,'#fffbeb','#20383a',5);
       for(let i=0;i<4;i++)filling(i,i%2?9:-9,i>1?9:-9,18,18);
+      put(9,-9,0,()=>{
+       dot(0,0,9,'#ddf19e','#427e23',1.5);c.beginPath();
+       for(let j=0;j<34;j++){let a=j*.35;c.lineTo(.22*j*cos(a),.22*j*sin(a))}
+       paint(null,'#4f9532',1.8);
+      });
       for(let i=0;i<12;i++)oval(25*cos(TAU*i/12),25*sin(TAU*i/12),2.3,3,'#e7d8c3')
      }
     },done?.5+.5*u:1)
    }
   }
  }
- return {draw,down,move,up};
+ return {draw(){draw();if(stalled()<4||n===total)return;
+    if(phase===0){let a=rice.find(a=>a.at<0);if(a)suggest(a.x,a.y,a.x+26,a.y)}
+    if(phase===1){let a=fills.find(a=>a.at<0);if(a)suggest(a.x,a.y,200,190)}
+    if(phase===2)suggest(200,300,200,75);
+    if(phase===3){let a=cut.find(a=>a.at<0);if(a)suggest(a.x,a.y)}
+  },down,move,up};
 },
 function dumplings(){
  const flavor=[['#ffbd93','#df754e','#a74428'],['#def087','#87b957','#57712a'],['#ffe376','#feb83b','#c9652c'],['#ffadc6','#d84c7a','#89184a']][round];
@@ -366,7 +433,7 @@ function dumplings(){
  total=32;
  hint('Tap each wrapper to add filling');
  function press(x,y){
-   let a=near(spots,x,y,56);
+   let a=near(spots,x,y,56)||near(spots,x,y,56*assist());
    if(!a)return;
    if(n<8){
     if(a.at<0){api.stroke?.(5,x);a.at=t;hit(a.x,a.y,14+a.i);if(n===8)hint('Swipe across the dots to seal')}
@@ -398,7 +465,7 @@ function dumplings(){
   }
   c.restore();
   dot(200,204,169,null,'#714b30aa',5);
-  for(let a of spots)put(a.x,a.y,0,()=>{
+  for(let a of spots)put(a.x,a.y-(a.steamed>=0&&!light()?11*sin(Math.PI*cl((t-a.steamed)*2.2)):0),0,()=>{
     let ready=a.steamed>=0;
     let count=a.seal.filter(Boolean).length;
     let age=t-a.steamed;
@@ -444,13 +511,13 @@ function dumplings(){
     if(ready){
      arc(2,-3,20,.45,2.7,'#ffe9b4',3);
      for(let j=0;j<3;j++){
-      let p=(age*.9+j*.29)%1;
+      let p=light()?j*.3+.15:(age*.9+j*.29)%1;
       oval((j-1)*18+sin(p*6+j)*5,-19-p*48,5+p*6,7+p*9,'rgba(255,255,255,'+(.45*sin(Math.PI*p))+')');
      }
     }
   });
  }
- return {draw,down:press,move};
+ return {draw(){draw();if(stalled()>=4){let a=spots.find(a=>n<8?a.at<0:a.steamed<0);if(a)n<8?suggest(a.x,a.y):suggest(a.x-29,a.y,a.x+29,a.y)}},down:press,move};
 },
 function icecream(){
  const flavors=[['#fff4c9','#ffce67','#db7024'],['#ffddda','#ff89a4','#bc2f5c'],['#e6fff3','#6de4ce','#218d8d'],['#ffdeb7','#af6b51','#692f29'],['#f1e4ff','#b498ff','#6b50b8'],['#fffccb','#b7e365','#689337']];
@@ -464,7 +531,7 @@ function icecream(){
   if(!a||y<106||y>325)return;
   for(let i=0;i<3;i++)if(!a.stripe[i]&&abs(y-(166+43*i))<31){
     api.stroke?.(13,x);
-    a.stripe[i]=true;hit(a.x,166+43*i,42+i+round);return
+    a.stripe[i]={at:t};hit(a.x,166+43*i,42+i+round);return
   }
  }
  function down(x,y){
@@ -513,7 +580,7 @@ function icecream(){
    for(let i=0;i<12;i++)dot(a.x-29+rnd(i+a.i)*56,42+rnd(i+3)*58,2,p[2]+'91');
    if(j<.64){c.save();c.globalAlpha=1-cl(j*1.6);oval(a.x,70,28,34,rad(a.x,70,34,p[2],p[1]));c.restore()}
   }
-  for(let a of cones)put(a.x,a.y,0,()=>{
+  for(let a of cones)put(a.x,a.y,light()?0:.046*sin(t*9+a.x)*cl(1-(t-(a.fl.at(-1)?.at??-1))*1.9),()=>{
    oval(0,106,28,7,'#35466a2d');
    poly([-43,0,43,0,0,111],grad(0,112,'#be662d','#ffc267','#d98135'),'#b6622d',3);
    c.save();c.clip();
@@ -539,6 +606,7 @@ function icecream(){
     if(!a.stripe[i]){lit(0,y,11);dot(0,y,5,'#fff');continue}
     for(let j=0;j<16;j++){
      let X=-32+rnd(j+i*10)*63,Y=y-18+rnd(j+i*4+13)*35;
+     let u=light()?1:cl((t-a.stripe[i].at-.008*j)*3.6);Y-=77*(1-u)**2;
      line(X,Y+2,X+4,Y+(j%2?6:-2),'#63293665',4);
      line(X,Y,X+4,Y+(j%2?4:-4),['#ff377b','#fff6bd','#4fffee','#ffbd26','#883bb9'][j%5],3.8)
     }
@@ -550,6 +618,10 @@ function icecream(){
     dot(0,3,42,grad(-40,82,'#fff','#8099aa','#d6e7f5'));
     scoop(pick.k,0,-2,40,1);
   });
+  if(stalled()>=4){
+   let a=cones.find(a=>top?a.stripe.some(v=>!v):a.fl.length<4);
+   if(a)top?suggest(a.x,166+43*a.stripe.findIndex(v=>!v),a.x,251):suggest(154,73,a.x,214)
+  }
  }
  return {draw,down,move:(x,y,ox,oy)=>{if(top)across(add,x,y,ox,oy);else if(pick)api.stroke?.(3,x)},up};
 }];

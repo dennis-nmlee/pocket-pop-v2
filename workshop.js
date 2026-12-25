@@ -1,6 +1,7 @@
 /* Six repair bench games, drawn in a 400×420 playfield. */
 window.workshop = function(index,round,api){
   let c,t=0,dt=0,press=false,px=-100,py=-100,done=false;
+  const light=()=>api.light?.()===true, stalled=()=>api.stalled?.()||0, assist=()=>stalled()>=15?1.35:1;
   const {cos,sin,atan2,hypot,PI}=Math, tau=2*PI,R=round;
   const arr=(n,f)=>Array.from({length:n},(_,i)=>f(i)),
     unit=n=>Math.min(1,Math.max(0,n)), d=(x,y,X=px,Y=py)=>hypot(x-X,y-Y),
@@ -41,8 +42,18 @@ window.workshop = function(index,round,api){
     })
   }
   function spot(x,y,r=26,col=gold){
-    const f=(t*1.25)%1;c.save();c.globalAlpha*=1-f;dot(x,y,r+9*f,null,col,2.6);c.restore();
+    const f=light()?.55:(t*1.25)%1;c.save();c.globalAlpha*=1-f;dot(x,y,r+9*f,null,col,2.6);c.restore();
     dot(x,y,r,null,col,2.4);dot(x,y-r,3,white);
+    if(stalled()>=4)dot(x,y,r+8,null,white,3)
+  }
+  function suggest(x,y,X=x,Y=y){
+    if(done||stalled()<4)return;
+    dot(x,y,27,null,ink,6);dot(x,y,27,null,gold,3);
+    if(stalled()<8||!api.image)return;
+    const p=light()?.54:unit((t%1.8)/1.4);
+    c.save();c.globalAlpha=.83;
+    if(x!==X||y!==Y){c.setLineDash([4,7]);stroke([x,y,X,Y],white,3)}
+    c.drawImage(api.image('i6'),mix(x,X,p)-9,mix(y,Y,p)-8,50,50);c.restore()
   }
   function star(x,y,r){
     c.beginPath();c.moveTo(x,y-r);c.quadraticCurveTo(x,y,x+r,y);c.quadraticCurveTo(x,y,x,y+r)
@@ -66,12 +77,12 @@ window.workshop = function(index,round,api){
       screws=arr(4,i=>[cx+cos(PI/4+i*PI/2)*117,cy+sin(PI/4+i*PI/2)*117]),
       parts=arr(n,i=>{let [x,y,r]=places[i];return {x,y,r,p:[brass,ice,accent,colors[(R+3)%5],brass][i],bx:200+((i+1)%n-(n-1)/2)*(350/n),by:359,q:0}})
     let phase=0,cnt=0,held=-1,filled=arr(4,i=>0),drag=-1,edge=-9;
-    let total=8+2*n,points=0
+    let total=8+2*n,points=0,started=-1,tick=0
     hint('Hold each screw to loosen it')
     function pick(){
       if(done)return
       if(phase===0||phase===3){
-        let j=screws.findIndex(([x,y],i)=>filled[i]<1&&d(x,y)<38);
+        let j=screws.findIndex(([x,y],i)=>filled[i]<1&&d(x,y)<38*assist());
         held=j;
       }else if(phase===1){
         let i=parts.reduce((j,g,i)=>g.q===0&&d(g.x,g.y)<g.r+10&&(j<0||d(g.x,g.y)<d(parts[j].x,parts[j].y))?i:j,-1)
@@ -86,7 +97,7 @@ window.workshop = function(index,round,api){
       if(phase===0||phase===3)pick();
       if(drag<0)return
       api.stroke?.(21,px)
-      let g=parts[drag];if(d(g.x,g.y)<Math.max(30,g.r+6)){g.q=2;drag=-1;cnt++;hit(g.x,g.y,++points/total,74+cnt)
+      let g=parts[drag];if(d(g.x,g.y)<Math.max(30,g.r+6)*assist()){g.q=2;drag=-1;cnt++;hit(g.x,g.y,++points/total,74+cnt)
         if(cnt===n){phase=3;edge=t;filled.fill(0);cnt=0;hint('Hold each screw to tighten it')}
       }
     }
@@ -97,6 +108,11 @@ window.workshop = function(index,round,api){
         if(z===1){cnt++;hit(x,y,++points/total,phase===0?75:70);held=-1
           if(cnt===4&&phase===0){phase=1;edge=t;cnt=0;hint('Tap the large gears to lift them')}}
         else if((q*4|0)!==(z*4|0))api.sfx(71+(z*4|0),x)
+      }
+      if(done&&started<0)started=t;
+      const running=started<0?0:Math.max(0,t-started-.105);
+      if(running>0&&tick<=Math.floor(running*2)){
+        api.sfx(tick%2?71:73,tick%2?173:227);tick++;
       }
       soft(200,192,173,143,.42)
       for(let y of [13,239]){
@@ -109,10 +125,10 @@ window.workshop = function(index,round,api){
       for(let i=0;i<60;i++)wrap(cx,cy,i*tau/60,1,()=>box(-1,-124,2,i%5===0?10:5,1,i%5===0?brass[1]:ice[3]))
       dot(cx,cy,109,con(cx,cy,dark),ice[2],2)
       for(let [x,y,r] of [[234,232,22],[175,240,16],[165,74,12],[267,127,19],[120,171,12],[218,79,14],[117,200,11],[190,74,10]])
-        gear(x,y,r,r%2?ice:brass,t*(r%2?-.54:.54))
+        gear(x,y,r,r%2?ice:brass,running*(r%2?-.54:.54))
       for(let i=0;i<parts.length;i++){
         let g=parts[i];if(g.q===1) gear(g.x,g.y,g.r,g.p,0,true);
-        else gear(g.x,g.y,g.r,g.p,phase===1?0:t*(i%2?-.54:.54))
+        else gear(g.x,g.y,g.r,g.p,running*(i%2?-.54:.54))
         if(phase===1&&g.q===0)spot(g.x,g.y,g.r*.89,mint)
         if(phase===2&&drag===i){dot(g.x,g.y,g.r,g.p[1]+'99');spot(g.x,g.y,g.r,g.p[1])}
       }
@@ -121,7 +137,7 @@ window.workshop = function(index,round,api){
         c.save();c.globalAlpha=cover
         dot(cx,cy,107,line(104,75,302,242,'#f2feff7c','#ffffff12','#ddfaff15','#ffffff3a'),ice[0],1.2)
         for(let i=0;i<12;i++)wrap(cx,cy,tau*i/12,1,()=>{box(-3,-101,6,15,2,brass[1],brass[4]);})
-        for(let [a,l,w,p] of [[-1.03,64,7,ice],[1.03,84,6,ice],[t*.8,90,2,colors[0]]])
+        for(let [a,l,w,p] of [[-1.03,64,7,ice],[1.03,84,6,ice],[Math.ceil(running*2)*tau/60,90,2,colors[0]]])
           wrap(cx,cy,a,1,()=>box(-w/2,-l,w,l+16,w/2,p[1],p[5],1.3))
         screw(cx,cy,9,brass);arc(cx,cy,97,3.56,4.21,'#ffffff98',4);star(259,89,10+3*sin(t*4));c.restore()
       }
@@ -134,6 +150,10 @@ window.workshop = function(index,round,api){
       for(let g of parts){dot(g.bx,g.by-3,g.r+1,dark[5],dark[3],2);dot(g.bx,g.by-3,6,dark[3])}
       for(let [i,g] of parts.entries())if(g.q===1&&i!==drag){let u=1-(1-unit((t-g.start)*2.8))**3;gear(mix(g.x,g.bx,u),mix(g.y,g.by-3,u),g.r,g.p,u*tau)}
       if(drag>=0){let g=parts[drag];gear(px,py,g.r,g.p,0)}
+      if(stalled()>=4&&!done){
+        if(phase===0||phase===3)suggest(...screws[filled.findIndex(a=>a<1)])
+        else {const g=parts.find(g=>g.q===phase-1);if(g)phase===1?suggest(g.x,g.y):suggest(g.bx,g.by,g.x,g.y)}
+      }
     }
     return {down:pick,move,up(){drag=-1;held=-1},draw}
   }
@@ -182,6 +202,11 @@ window.workshop = function(index,round,api){
         c.lineTo(60,60);c.closePath();path(land[i])
       }
       for(let i=0;i<3;i++){let x=-5+i*11,y=-31+8*sin(i*7);stroke([x-4,y-2,x,y,x+4,y-2],land[1],1.1)}
+      if(j===2){
+        stroke([0,60,0,10,-28,-9,0,10,36,-20],'#693c26',7);
+        for(let k=0;k<6;k++)dot(30*cos(k),-10+18*sin(k),22,'#77b238');
+        for(let k=0;k<8;k++)dot(35*cos(k*2.2),-14+21*sin(k*2.2),6,'#e43745');
+      }
     }
     function draw(){
       soft(200,337,198,62,.46);soft(200,230,195,168,.5)
@@ -232,7 +257,7 @@ window.workshop = function(index,round,api){
         star(cx+55,cy-35,14);star(cx+37,cy-18,5)
         if(!done)spot(74,78,30,gold)
       }
-      if(t-flash<.5){c.save();c.globalAlpha=unit(1-(t-flash)/.5);dot(308,120,76,gradient(c.createRadialGradient(308,120,5,308,120,77),[white,'#ffffff00']));c.restore()}
+      if(!light()&&t-flash<.5){c.save();c.globalAlpha=unit(1-(t-flash)/.5);dot(308,120,76,gradient(c.createRadialGradient(308,120,5,308,120,77),[white,'#ffffff00']));c.restore()}
       if(phase>=2)for(let i=0;i<frames;i++){
         const x=118+i*82
         if(i>=shots){box(x-34,331,68,69,6,'#15305270','#ffffffaa',1.5);star(x,367,7);continue}
@@ -242,6 +267,22 @@ window.workshop = function(index,round,api){
           box(-35,-32,70,72,6,white,ice[3],1)
           c.save();box(-30,-27,60,55,2,ice[1]);c.clip();wrap(0,0,0,.52,()=>landscape(i));c.restore()
         })
+      }
+      if(done){
+        const f=light()?1:unit((t-flash)*2.4);
+        wrap(mix(282,200,f),mix(360,207,f),-.07,.49+1.47*f,()=>{
+          box(-65,-65,130,142,7,white,ice[3],1.5);landscape(2);
+          stroke([-10,27,7,22,31,27,46,18],'#6b301b',5.6);
+          stroke([-10,26,7,21,31,26,46,17],'#c4874f',2.6);
+          stroke([10,23,14,14,20,9],'#7c3a1a',3.5);
+          for(let j=0;j<2;j++)oval(16+j*10,11-j*4,6,3,'#97c72d','#36783c',.7);
+          dot(12,19,26,null,ice[0],2);dot(12,19,24,null,gold,2);
+          star(33,2,8);disc(0,-62,6,colors[0])
+        })
+      }else if(stalled()>=4){
+        if(phase<2){let g=(phase?stains:dust).find(h=>h.at<0);if(g)suggest(g.x,g.y,g.x+20,g.y-10)}
+        else if(phase===3)suggest(74,82);
+        else {const a=light()?.45:t*1.6;suggest(cx+100*cos(a),cy+100*sin(a))}
       }
     }
     return {draw,down:act,move:act,up(){prev=null}}
@@ -266,18 +307,18 @@ window.workshop = function(index,round,api){
     for(let len of [[9,12,13,11,11],[10,12,9,10,7,8],[15,12,16,13],[17,21,18]][R]){
       paths.push(order.slice(z,z+len));z+=len
     }
-    let count=0,submitted=0,charge=0,active=-1
+    let count=0,submitted=0,charge=0,active=-1,finalAt=-1
     hint('Trace the glowing wire end to end')
     function act(){
       if(done)return
       if(count===order.length){
         let [x,y]=paths[submitted][0]
-        if(d(x,y)>38)active=-1
+        if(d(x,y)>38*assist())active=-1
         else active=submitted
         return
       }
       let [x,y]=order[count]
-      if(d(x,y)<32){
+      if(d(x,y)<32*assist()){
         api.stroke?.(23,x)
         count++;hit(x,y,.75*count/order.length,41+count%13)
         if(count===order.length)hint('Hold the flashing lights to test')
@@ -328,6 +369,18 @@ window.workshop = function(index,round,api){
         }
         z+=a.length
       })
+      if(done){
+        if(finalAt<0)finalAt=t;
+        const p=light()?1:unit((t-finalAt)*1.75);
+        c.save();c.globalAlpha=p;box(22,24,356,366,22,'#0a163aba');
+        const wire=[75,285,160,219,226,209,324,122,226,209,246,254,291,262,246,254,226,209,160,219,152,141,98,128];
+        for(let [k,w] of [['#ffc34863',31],[gold,15],[white,5]])stroke(wire,k,w);
+        for(let i=0;i<wire.length;i+=2)dot(wire[i],wire[i+1],6,white);
+        star(324,122,18);c.restore()
+      }else if(stalled()>=4){
+        if(count===order.length)suggest(...paths[submitted][0]);
+        else suggest(...order[count],...(order[count+1]||order[count]))
+      }
     }
     return {draw,down:act,move:act}
   }
@@ -390,6 +443,24 @@ window.workshop = function(index,round,api){
       })
       const g=stage===2?keys[lit]:keys.find(g=>g.q===stage)
       if(g&&!done)spot(g.x,g.y-(stage===2?8:0),stage===2?30:22,stage===2?gold:mint)
+      if(stage===2){
+        box(78,375,244,34,12,ink,ice[2],2);
+        for(let i=0;i<limit;i++){
+          const x=91+(218/(limit-1))*i;
+          if(i<taps)star(x,392,8);else dot(x,392,4,dark[2])
+        }
+        if(done){
+          const f=light()?1:unit((t-Math.max(...keys.map(k=>k.at)))*1.2);
+          wrap(200,215-93*f,.07*sin(f*PI),.95+.15*f,()=>{
+            for(let i=0;i<3;i++)stroke([-16+16*i,24,-16+16*i,32+22*f],ice[0],3);
+            plate(-50,-45,100,78,17,brass,4);
+            box(-39,-28,78,51,7,white,brass[4],2);
+            stroke([-38,-25,0,1,38,-25],brass[4],2);
+            disc(0,0,12,colors[0]);star(0,0,8)
+          })
+        }
+      }
+      if(g&&!done)suggest(g.x,g.y)
     }
     return {draw,down:act,move:act}
   }
@@ -416,7 +487,7 @@ window.workshop = function(index,round,api){
       api.stroke?.(21,px)
       let g=active,b=bins[g.bin]
       if(py>=280&&Math.abs(px-b.x)<190/n+11){
-        active=null;g.sx=px-dx;g.sy=py-dy;g.into=t;g.num=b.count++
+        active=null;g.sx=px-dx;g.sy=py-dy;g.into=t;g.num=b.count++;b.ring=t;
         hit(b.x,b.y,++dropped/nbolts,73+g.bin)
       }
     }
@@ -445,6 +516,8 @@ window.workshop = function(index,round,api){
         let w=372/n-8;plate(x-w/2,291,w,101,19,p)
         box(x-w/2+7,298,w-14,67,13,line(0,298,0,364,p[5],p[4]),p[5],1)
         shape(i,x,331,15,p[2]);shape(i,x,378,8,p[0])
+        const age=t-bins[i].ring;
+        if(age<.4&&!light())dot(x,331,20+age*54,null,'rgba(255,255,255,'+(1-age/.4)+')',3);
         if(active&&active.bin===i){box(x-w/2+2,293,w-4,97,16,null,white,3);spot(x,331,24,p[0])}
       })
       for(let g of bolts)if(g.into>=0){
@@ -452,6 +525,21 @@ window.workshop = function(index,round,api){
         bolt(g,mix(g.sx,b.x+(g.num%3-1)*21,u),mix(g.sy,316+(g.num/3|0)*27,u),g.a*(1+u),1.12-.6*u)
       }
       if(active)bolt(active,px-dx,py-dy,active.a*.4,1.12)
+      if(done){
+        const f=light()?1:unit((t-Math.max(...bolts.map(g=>g.into)))*2.2);
+        wrap(200,156,.12*(1-f)*sin(t*25),1,()=>{
+          for(let x of [-72,72]){
+            stroke([x-34,66,x+34,-37],'#854c2d',18);stroke([x-34,-37,x+34,66],'#b56c37',18);
+            screw(x,14,10,brass)
+          }
+          box(-140,-55,280,33,9,shade(-55,33,brass),brass[5],2);
+          for(let x of [-97,-47,47,97])screw(x,-38,6,ice)
+          if(f>=1)star(132,-56,16);
+        })
+      }else if(stalled()>=4){
+        const g=bolts.find(v=>v.into<0);
+        if(g)suggest(g.x,g.y,bins[g.bin].x,345)
+      }
     }
     return {draw,down,move,up(){move();active=null}}
   }
@@ -475,7 +563,7 @@ window.workshop = function(index,round,api){
         if(Math.abs(change)>.01){
           api.stroke?.(20,px)
           const current=Math.floor(angle*8);angle+=change
-          if(Math.abs(turn(goal-angle))<.16||(Math.sign(diff)===Math.sign(change)&&Math.abs(diff)<Math.abs(change))){
+          if(Math.abs(turn(goal-angle))<.16*assist()||(Math.sign(diff)===Math.sign(change)&&Math.abs(diff)<Math.abs(change))){
             angle=goal;count++;prev=null;
             hit(cx+cos(angle)*137,cy+sin(angle)*137,count/n,77+count%3)
             if(count===n){finished=t;return}
@@ -495,7 +583,7 @@ window.workshop = function(index,round,api){
       for(let x of [49,351])for(let y of [55,355])screw(x,y,9,ice)
       box(77,43,246,29,12,dark[5],p[1],1.5)
       for(let i=0;i<n;i++){let x=83+(i+.5)*234/n;dot(x,57,6,i<count?mint:dark[3],ink,1);if(i<count)dot(x-1,55,2,white)}
-      let u=done?unit((t-finished)*1.9):0;
+      let u=done?light()?1:unit((t-finished)*1.9):0;
       if(u>0){
         dot(cx,cy,146,ink,ice[1],3)
         for(let i=0;i<26;i++){
@@ -504,7 +592,7 @@ window.workshop = function(index,round,api){
         }
       }
       // The only thing in this safe that matters to Biscuit.
-      if(u>0)wrap(cx,cy,-.29+.06*sin(t*5),u,()=>{
+      if(u>0)wrap(cx,cy,-.29+(light()?0:.06*sin(t*5)),u,()=>{
         for(let i=0;i<3;i++){
           let col=[brass[5],'#ab592d','#efa85c'][i],w=[29,23,9][i],y=[0,-1,-6][i];
           c.lineJoin=c.lineCap='round';
@@ -513,6 +601,7 @@ window.workshop = function(index,round,api){
           stroke([34,y+3,63,y+31],col,w*.56)
         }
         oval(90,-8,8,12,brass[1],brass[5],3);
+        for(let side of [-1,1])stroke([0,-4,side*19,22,side*48,42],colors[0][3],12);
         for(let i of [-1,1])oval(i*19,-9,18,14,'#ff3f69','#a81d45',3);
         box(-9,-16,18,36,7,'#ff8085','#b4264e',3);
         for(let i of [-1,1])star(i*69,i*46,11+3*cos(t*9))
@@ -534,8 +623,9 @@ window.workshop = function(index,round,api){
           dot(X,Y,15,brass[4]);dot(X,Y,14,gold)
           c.beginPath();for(let i=0;i<10;i++){let a=i*PI/5-PI/2,r=i%2?6:13;c.lineTo(X+r*cos(a),Y+r*sin(a))}
           c.closePath();path(white,brass[4],1.8);spot(X,Y,17,brass[1])
-          const diff=turn(goal-angle), a=angle+diff*((t*.9)%1)
+          const diff=turn(goal-angle), a=angle+diff*(light()?.5:(t*.9)%1)
           dot(126*cos(a),126*sin(a),4,mint)
+          suggest(126*cos(a),126*sin(a))
         }
       })
     }
