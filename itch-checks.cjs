@@ -151,11 +151,25 @@ async function main(){
    report.display='fullscreen entered'
    await tap('#expandGame')
    await f.waitForFunction(()=>!document.fullscreenElement&&!document.webkitFullscreenElement)
+   if(live){
+     stage='itch.io restore after fullscreen exit'
+     const restore=p.getByText('Restore game',{exact:true}).first()
+     await restore.waitFor({state:'visible',timeout:2200}).catch(()=>{})
+     if(await restore.isVisible()){
+       await restore.tap()
+       report.hostRestore=true
+       await el('#sheet .close').waitFor()
+       check(await value('#title')===report.resumed[0]&&parseInt(await value('#coins'))===report.coins,'restore from fullscreen')
+       await shot('restored')
+     }
+   }
  }else{report.display='no response';check(false,'fullscreen or fallback')}
  await tap('#sheet .close')
  stage='export'
  await tap('#level');await tap('[data-do=gifts]');await tap('.pp-tile:nth-child(3)');await tap('.pp-toy')
- await tap('.pp-tail .pp-row .pp-control:last-child')
+ const exportButton='.pp-tail .pp-row .pp-control:last-child'
+ report.exportLabel=await value(exportButton)
+ await tap(exportButton)
  await el('.pp-options a[download]').waitFor({timeout:23000})
  report.export=await el('.pp-options a[download]').getAttribute('download')
  report.gift=await el('.pp-options a[target="_blank"]').getAttribute('href')
@@ -177,8 +191,20 @@ async function main(){
  if(item){
    const local=await item.path().catch(()=>null)
    if(local)report.downloadBytes=fs.statSync(local).size
+   if(local&&report.downloadBytes){
+     const header=fs.readFileSync(local).subarray(0,12).toString('hex')
+     const format=header.startsWith('89504e470d0a1a0a')?'png':header.startsWith('1a45dfa3')?'webm':header.includes('66747970')?'mp4':'other'
+     check(report.export.endsWith('.'+format),'export content type')
+     report.downloadType=format
+   }
    check(report.downloadBytes>1000&&item.suggestedFilename()===report.export,'valid export download')
  }else report.downloadState='browser did not expose a download'
+ stage='copy gift link or select link manually'
+ await el('.pp-options').getByText('Copy gift link').tap()
+ await el('.pp-copy').waitFor()
+ report.copyResult=await el('.pp-url').isVisible()?'selectable link':'clipboard'
+ if(report.copyResult==='selectable link')check(await el('.pp-url').inputValue()===report.gift,'manual link')
+ else check((await value('.pp-copy')).includes('✓'),'copied')
  stage='exit gifts'
  await tap('.ppg .pp-top button:first-child');await tap('#sheet .close')
  check(await value('#title')===report.resumed[0],'return from gift')
@@ -186,6 +212,7 @@ async function main(){
 }
 main().catch(async e=>{
  report.failedAt=stage
+ report.problem=e.message?.split('\n')[0]?.slice(0,85).replace(/https?:\/\/\S+/g,'[url]')
  report.line=e.stack?.match(/(?:itch-checks|gestures)\.cjs:\d+:\d+/g)?.slice(0,3)
  report.cause=['HTTP','verification','no visible player','unexpected release','unexpected redirect'].includes(e.message)?e.message:e.name
  if(f&&report.releaseConfirmed&&report.cause!=='verification')await shot('failure').catch(()=>{})
