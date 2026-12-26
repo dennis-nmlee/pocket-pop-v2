@@ -81,7 +81,7 @@ jobs:
                   url = item.get("url") or ""
                   match = re.fullmatch(r"https?://(dennis-nmlee\.itch\.io/([a-z0-9-]+))/?", url)
                   if match and hashlib.sha256(match[1].encode()).hexdigest() == digest:
-                      if item.get("published") is not True or item.get("id") != 4440441:
+                      if item.get("published") is not True or item.get("id") != 5752861:
                           raise SystemExit("Stopped. The project identity or visibility changed.")
                       if item.get("type") != "html":
                           raise SystemExit("Stopped. This is not the existing HTML game.")
@@ -94,7 +94,7 @@ jobs:
 
           def test():
               url = "dennis-nmlee.itch.io/synthetic"
-              sample = {"url": "https://" + url, "published": True, "id": 4440441, "type": "html", "min_price": 0}
+              sample = {"url": "https://" + url, "published": True, "id": 5752861, "type": "html", "min_price": 0}
               digest = hashlib.sha256(url.encode()).hexdigest()
               assert live_target([sample], digest) == owner + "/synthetic:html5"
               assert live_target([dict(sample, url="http://" + url + "/")], digest)
@@ -229,7 +229,7 @@ jobs:
           python3 -I check.py test
       # Only the approved owner push can replace this public HTML5 release.
       - name: Verify public project and update its existing HTML5 channel
-        if: github.event.head_commit.message == 'Release approved Pocket Pop itch.io V2 5c809bf5d3df' && github.run_attempt == 1
+        if: github.event.head_commit.message == 'Release approved Pocket Pop itch.io V2 5c809bf5d3df for 5752861' && github.run_attempt == 1
         working-directory: ${{ runner.temp }}
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
