@@ -1,8 +1,8 @@
-name: Pocket Pop • Private itch.io build
+name: Pocket Pop V2 • Existing itch.io release
 on:
   push:
     branches: [itch-draft]
-    paths: [.github/workflows/itch-draft.yml, .github/itch-release.txt]
+    paths: [.github/workflows/itch-draft.yml]
 permissions:
   contents: read
 concurrency:
@@ -15,8 +15,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     env:
-      GAME_REF: f81209a4424cd6562f1e8290ad32cd52b7c69485
-      GAME_SHA: 7e89bf10281fc1c3c83adc6384ec1ad96829c6854d996fda24781e084f7e3228
+      GAME_REF: "5c809bf5d3dfa328d6b96a92ce53b0a8dc3e40e4"
+      GAME_SHA: 1e221d617d4a6ee6278e923ddf05a043d2efffc70260def3bce9e34a109ec225
     defaults:
       run:
         shell: bash
@@ -63,7 +63,7 @@ jobs:
           ./butler version | tee version.txt
           grep -F '15.32.0' version.txt
           ./butler push --dry-run game preview/dry-run:html5
-      - name: Test the private project check using synthetic data
+      - name: Test the public project check using synthetic data
         working-directory: ${{ runner.temp }}
         run: |
           set -euo pipefail
@@ -72,35 +72,37 @@ jobs:
           from http.client import HTTPSConnection
 
           owner = "dennis-nmlee"
-          # Keep the draft URL and the remainder of the account's game list out of public logs.
+          # Keep the release URL and the remainder of the account's game list out of public logs.
           expected = "5f2f3b23b4fcf44e961b8502f8d905dd1658c140177c05d7ef2d1a80649a99fe"
 
-          def private_target(games, digest):
+          def live_target(games, digest):
               matches = []
               for item in games:
                   url = item.get("url") or ""
                   match = re.fullmatch(r"https?://(dennis-nmlee\.itch\.io/([a-z0-9-]+))/?", url)
                   if match and hashlib.sha256(match[1].encode()).hexdigest() == digest:
-                      if item.get("published") is not False:
-                          raise SystemExit("Stopped. The project is public or visibility is unknown.")
+                      if item.get("published") is not True or item.get("id") != 4440441:
+                          raise SystemExit("Stopped. The project identity or visibility changed.")
+                      if item.get("type") != "html":
+                          raise SystemExit("Stopped. This is not the existing HTML game.")
                       if item.get("min_price") not in (0, None):
                           raise SystemExit("Stopped. Check the project's pricing.")
                       matches.append(f"{owner}/{match[2]}:html5")
               if len(matches) != 1:
-                  raise SystemExit("Stopped. Expected exactly one matching unpublished project.")
+                  raise SystemExit("Stopped. Expected exactly one matching published project.")
               return matches[0]
 
           def test():
               url = "dennis-nmlee.itch.io/synthetic"
-              sample = {"url": "https://" + url, "published": False, "min_price": 0}
+              sample = {"url": "https://" + url, "published": True, "id": 4440441, "type": "html", "min_price": 0}
               digest = hashlib.sha256(url.encode()).hexdigest()
-              assert private_target([sample], digest) == owner + "/synthetic:html5"
-              assert private_target([dict(sample, url="http://" + url + "/")], digest)
-              for invalid in [[], [sample, sample], [dict(sample, published=True)],
+              assert live_target([sample], digest) == owner + "/synthetic:html5"
+              assert live_target([dict(sample, url="http://" + url + "/")], digest)
+              for invalid in [[], [sample, sample], [dict(sample, published=False)], [dict(sample, id=1)], [dict(sample, type="default")],
                               [dict(sample, published=None)], [{"url": sample["url"]}],
                               [dict(sample, min_price=1)], [dict(sample, url=sample["url"]+"-other")]]:
                   try:
-                      private_target(invalid, digest)
+                      live_target(invalid, digest)
                   except SystemExit:
                       continue
                   raise SystemExit("Invalid test project accepted")
@@ -114,13 +116,11 @@ jobs:
                       "Accept": "application/json", "User-Agent": "PocketPopRelease/1.0"})
                   response = connection.getresponse()
                   if response.status != 200:
-                      raise SystemExit(f"Could not verify the draft. HTTP {response.status}.")
+                      raise SystemExit(f"Could not verify the release. HTTP {response.status}.")
                   data = json.load(response)
                   connection.close()
-                  result = private_target(data["games"], expected)
-                  for item in data["games"]:
-                      if item.get("url", "").rstrip("/").endswith(".itch.io/" + result.split("/")[1].split(":")[0]) and item.get("type") == "html":
-                          print("Project check passed for HTML type.")
+                  result = live_target(data["games"], expected)
+                  print("Project check passed for HTML type.")
                   return result
               except Exception:
                   raise SystemExit("Could not confirm project visibility. Check the account and API access.") from None
@@ -174,7 +174,7 @@ jobs:
                   raise SystemExit("Missing BUTLER_API_KEY. No upload attempted.")
               project = target()
               version = os.environ["GAME_REF"][:12]
-              print("Matched the intended unpublished project.", flush=True)
+              print("Matched the intended published project.", flush=True)
               state = channel(project)
               initial = butler("push-preview", "game", project)
               if initial.returncode:
@@ -183,9 +183,10 @@ jobs:
                   if task != "upload":
                       raise SystemExit("Remote comparison differs. Read-only check stopped.")
                   if state is None:
-                      if "All 71 entries are new (no previous build)" not in initial.stdout:
-                          raise SystemExit("Could not verify an empty channel.")
+                      raise SystemExit("Expected an existing live HTML5 build.")
                   else:
+                      if "Comparison vs build " not in initial.stdout or ": 0 new, 5 modified, 0 deleted, 66 unchanged" not in initial.stdout:
+                          raise SystemExit("Refusing changes outside the tested five files.")
                       head = state.get("head") or {}
                       previous = os.environ.get("APPROVED_PREVIOUS", "")
                       if (not re.fullmatch("[a-f0-9]{12}", previous) or previous == version
@@ -212,8 +213,8 @@ jobs:
                   if not same(result):
                       raise SystemExit("Remote file comparison incomplete.")
                   if target() != project:
-                      raise SystemExit("The unpublished project could not be reconfirmed.")
-                  print("71 files match the remote upload. Project remains unpublished.")
+                      raise SystemExit("The published project could not be reconfirmed.")
+                  print("71 files match the remote upload. Project remains public.")
                   print("Butler confirms processing completed for the reviewed version. No pending builds.")
                   return
               raise SystemExit("Processing incomplete. Check status again before another upload.")
@@ -226,18 +227,14 @@ jobs:
                   raise SystemExit("Specify test, check or upload.")
           PY
           python3 -I check.py test
-      # An owner commit on this isolated branch explicitly requests a private upload.
-      # To update a private draft, review the file list and both release pins after QA.
-      # Set APPROVED_PREVIOUS to the exact 12-character current version before requesting replacement.
-      # A check-only request can never call push. All operations refuse a public project.
-      - name: Confirm the private build and check processing
-        if: startsWith(github.event.head_commit.message, 'Check tested Pocket Pop draft') || startsWith(github.event.head_commit.message, 'Upload tested Pocket Pop draft')
+      # Only the approved owner push can replace this public HTML5 release.
+      - name: Verify public project and update its existing HTML5 channel
+        if: github.event.head_commit.message == 'Release approved Pocket Pop itch.io V2 5c809bf5d3df' && github.run_attempt == 1
         working-directory: ${{ runner.temp }}
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-          APPROVED_PREVIOUS: ''
-          TASK: ${{ startsWith(github.event.head_commit.message, 'Upload tested Pocket Pop draft') && 'upload' || 'check' }}
+          APPROVED_PREVIOUS: f81209a4424c
         run: |
           set -euo pipefail
-          python3 -I check.py "$TASK"
-          echo "Remote contents verified. Keep the project in Draft and review browser playback in Edit game." >> "$GITHUB_STEP_SUMMARY"
+          python3 -I check.py upload
+          echo "Existing itch.io HTML5 release verified." >> "$GITHUB_STEP_SUMMARY"
