@@ -1,0 +1,54 @@
+name: Pocket Pop V2 mobile checks
+on:
+  push:
+    branches: [itch-draft]
+    paths:
+      - .github/workflows/itch-mobile.yml
+      - itch-checks.cjs
+      - gestures.cjs
+      - itch-test.txt
+permissions:
+  contents: read
+jobs:
+  phones:
+    if: github.repository == 'dennis-nmlee/pocket-pop-v2' && github.actor == 'dennis-nmlee' && github.triggering_actor == 'dennis-nmlee'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    timeout-minutes: 7
+    env:
+      PP_ENGINE: ${{ matrix.engine }}
+      PP_OUT: qa-live
+      MODE: ${{ startsWith(github.event.head_commit.message, 'Retest live itch.io V2') && 'live' || 'preview' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install one test engine
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.58.2
+          ./node_modules/.bin/playwright install --with-deps "$PP_ENGINE"
+      - name: Check player, audio signal, controls and V2 save
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$MODE" == preview ]]; then
+            mkdir -p "$RUNNER_TEMP/page"
+            echo '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><body style="margin:0"><iframe style="position:fixed;inset:0;border:0;width:100%;height:100%" allow="autoplay;fullscreen *;web-share" src="http://127.0.0.1:8911/index.html"></iframe>' > "$RUNNER_TEMP/page/wrapper.html"
+            python3 -m http.server 8911 --bind 127.0.0.1 >/dev/null 2>&1 &
+            a=$!
+            python3 -m http.server 8912 --directory "$RUNNER_TEMP/page" --bind 127.0.0.1 >/dev/null 2>&1 &
+            b=$!
+            trap 'kill "$a" "$b"' EXIT
+          fi
+          node itch-checks.cjs
+      - name: Preserve anonymous gameplay evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: phone-${{ matrix.engine }}
+          path: qa-live/
+          if-no-files-found: ignore
+          retention-days: 1
