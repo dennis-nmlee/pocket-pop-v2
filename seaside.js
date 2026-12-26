@@ -34,6 +34,11 @@ const copy={
  clip:'整段短片|制作短片|Make a clip|Crear vídeo|Criar vídeo|動画を作る|영상 만들기',
  movie:'儲存短片|保存短片|Save video|Guardar vídeo|Salvar vídeo|動画を保存|영상 저장',
  photo:'儲存心意卡|保存心意卡|Save card|Guardar tarjeta|Salvar cartão|カードを保存|카드 저장',
+ imageHint:'呢度整唔到短片。長撳張卡就可以儲存。|这里无法录制视频。长按图片即可保存卡片。|Video unavailable here. Hold or right-click the card to save it.|Aquí no se puede grabar vídeo. Mantén pulsada la tarjeta para guardarla.|Vídeo indisponível aqui. Segure a imagem para salvar o cartão.|ここでは録画できません。画像を長押しすると保存できます。|여기서는 영상을 만들 수 없어요. 카드를 길게 눌러 저장하세요.',
+ shareFile:'分享檔案|分享文件|Share file|Enviar archivo|Enviar arquivo|ファイルを共有|파일 공유',
+ openGift:'打開禮物|打开礼物|Open gift|Abrir regalo|Abrir presente|ギフトを開く|선물 열기',
+ copyLink:'複製禮物連結|复制礼物链接|Copy gift link|Copiar enlace|Copiar link|リンクをコピー|선물 링크 복사',
+ holdLink:'長撳複製連結|长按复制链接|Select and copy the link|Selecciona y copia el enlace|Selecione e copie o link|リンクを選択してコピー|링크를 선택해 복사하세요',
  ready:'準備緊…|准备中…|Getting ready…|Preparando…|Preparando…|準備中…|준비 중…',
  close:'返回|返回|Back|Volver|Voltar|戻る|돌아가기',
  sound:'聲音|声音|Sound|Sonido|Som|音|소리',
@@ -222,7 +227,7 @@ function mount(config={}){
  hero.src=assets+'birthday.webp';
  const popRoot=el('div','pp-inner'),top=el('div','pp-top'),body=el('div','pp-body');
  document.body.append(ui);ui.append(popRoot);popRoot.append(top,body);if(!fromSite)ui.showModal();
- function clear(){version++;pendingMix=false;cancelAnimationFrame(af);clearTimeout(id);animator?.();animator=null;stop();body.replaceChildren();ui.scrollTop=0}
+ function clear(){version++;pendingMix=false;cancelAnimationFrame(af);clearTimeout(id);animator?.();animator=null;stop();body.replaceChildren();body.classList.remove('pp-export');ui.scrollTop=0}
  const shut=()=>{if(closing)return;closing=true;clear();current=null;if(!fromSite)ui.close();ui.remove();onClose()};
  current=shut;
  ui.addEventListener('cancel',ev=>{ev.preventDefault();shut()});
@@ -246,14 +251,34 @@ function mount(config={}){
    if(fromSite)try{localStorage.setItem('pocket.pop.v2.gift.mute',String(mute))}catch{}},'pp-control');
   sound.setAttribute('aria-label',trn(mute?'light':'mute'));sound.setAttribute('aria-pressed',String(!mute))
  }
- function clearLink(){body.querySelector('.pp-copy')?.remove()}
+ async function copyGift(){
+  const link=url(),turn=version;
+  body.querySelector('.pp-copy')?.remove();
+  const line=el('div','pp-copy');line.setAttribute('role','status');
+  const parent=body.querySelector('.pp-options')||body;
+  parent.append(line);
+  try{
+   await navigator.clipboard.writeText(link);
+   if(turn!==version||!line.isConnected)return;
+   line.textContent=trn('copied')+' ✓'
+  }catch{
+   if(turn!==version||!line.isConnected)return;
+   const field=el('input','pp-url');field.value=link;field.readOnly=true;
+   field.setAttribute('aria-label',trn('copyLink'));field.onclick=()=>field.select();
+   line.append(el('span','',trn('holdLink')),field);field.focus();field.select()
+  }
+  if(parent===body)line.append(giftLink());
+  line.scrollIntoView({block:'nearest'})
+ }
+ function giftLink(){
+  const a=el('a','pp-control',trn('openGift')+' ↗');
+  a.href=url();a.target='_blank';a.rel='noopener noreferrer';return a
+ }
  async function send(){
-  const link=url(),data={title:'Pocket Pop',text:trn(type==='wish'?wishes[messages]:type),url:link};
+  const turn=version,link=url(),data={title:'Pocket Pop',text:trn(type==='wish'?wishes[messages]:type),url:link};
   if(window.PocketPopShare){window.PocketPopShare(link);return}
   if(navigator.share)try{await navigator.share(data);return}catch(e){if(e.name==='AbortError')return}
-  clearLink();const line=el('div','pp-copy');body.append(line);
-  try{await navigator.clipboard.writeText(link);line.textContent=trn('copied')+' ✓'}
-  catch{let field=el('input','pp-url');field.value=link;field.readOnly=true;line.append(field);field.focus();field.select()}
+  if(version===turn)return copyGift()
  }
  function choose(){
   clear();phase='choose';popRoot.classList.remove('pp-finish');title(replying?'chooseReply':'choose');const grid=el('div','pp-grid');body.append(grid);
@@ -286,7 +311,7 @@ function mount(config={}){
   if(fromSite)btn(row,'↻ '+trn('again'),render,'pp-control');
   if(fromSite&&!replying)btn(row,'♡ '+trn('reply'),()=>{replying=true;paintTop();choose()},'pp-control');
   else btn(row,'♡ '+trn(isDay?'lastToy':'share'),send,'pp-control');
-  if(!window.PocketPopNative)btn(row,(window.MediaRecorder?'▷ '+trn('clip'):'↓ '+trn('photo')),makeClip,'pp-control')
+  if(!window.PocketPopNative)btn(row,(videoFormat()?'▷ '+trn('clip'):'↓ '+trn('photo')),makeClip,'pp-control')
  }
  function render(){
   clear();phase='toy';popRoot.classList.remove('pp-finish');hit=-1;
@@ -330,53 +355,81 @@ function mount(config={}){
   if(create){btn(body,'♡  '+trn('share'),send);if(!fromSite||replying)btn(body,trn('choose'),choose,'pp-control')}
   else if(!fromSite&&!isDay)btn(body,trn('share'),send,'pp-control')
  }
- function makeClip(){clear();phase='clip';popRoot.classList.remove('pp-finish');let guard=version;
-  const elCanvas=el('canvas','pp-film');elCanvas.width=720;elCanvas.height=1280;body.append(elCanvas);
-  const status=el('div','pp-caption',trn('ready'));body.append(status);
-  const controls=el('div','pp-row');body.append(controls);
+ function makeClip(){
+  clear();phase='clip';popRoot.classList.remove('pp-finish');body.classList.add('pp-export');
+  const guard=version,format=videoFormat(),canvas=el('canvas','pp-film'),panel=el('div','pp-options');
+  // 9:16, at most 15 frames/s. Reduce encoder pressure on mobile devices.
+  canvas.width=format?540:720;canvas.height=format?960:1280;body.append(canvas,panel);
+  const status=el('div','pp-caption',trn('ready')),controls=el('div','pp-row');
+  status.setAttribute('role','status');panel.append(status,controls);
   btn(controls,'‹ '+trn('close'),done,'pp-control');
-  const ctx=mute||!window.MediaRecorder?null:startAudio();
-  animator=movie(elCanvas,hero,type,seed,lang,messages,recipe,ctx,(blob,ext)=>{
-   if(version!==guard)return;status.hidden=true;
-   const a=el('a','pp-button',trn(ext==='png'?'photo':'movie'));
-   if(!blob){btn(controls,trn('share'),send);return}
-   const link=URL.createObjectURL(blob);a.href=link;a.download='Pocket-Pop-'+type+'.'+ext;
-   const old=animator;let check,closed=false;
-   animator=()=>{closed=true;clearTimeout(check);old?.();URL.revokeObjectURL(a.href)};
-   if(ext==='png'){controls.append(a);return}
-   const vid=el('video','pp-film');vid.controls=true;vid.playsInline=true;vid.muted=true;vid.preload='auto';
+  let link,check,preview,finished=false;
+  const obsolete=()=>guard!==version;
+  function actions(blob,ext){
+   if(obsolete()||finished)return;
+   finished=true;controls.replaceChildren();
+   const name='Pocket-Pop-'+type+'.'+ext;
+   if(blob){
+    const save=el('a','pp-button',trn(ext==='png'?'photo':'movie'));
+    save.href=link;save.download=name;controls.append(save);
+    if(navigator.share&&navigator.canShare&&window.File)try{
+     const data={files:[new File([blob],name,{type:blob.type})]};
+     if(navigator.canShare(data))btn(controls,trn('shareFile'),async()=>{
+      try{await navigator.share(data)}catch(e){
+       if(!obsolete()&&e.name!=='AbortError'){status.textContent=trn('fail');status.hidden=false}
+      }
+     },'pp-control')
+    }catch{}
+   }
+   btn(controls,trn('copyLink'),copyGift,'pp-control');controls.append(giftLink());
+   btn(controls,'‹ '+trn('close'),done,'pp-control')
+  }
+  function image(card){
+   if(obsolete()||finished)return;
    status.hidden=false;
+   if(!card){status.textContent=trn('fail');actions(null,'png');return}
+   link=URL.createObjectURL(card);
+   const img=el('img','pp-film pp-card');img.alt=trn(type);img.src=link;
+   canvas.replaceWith(img);status.textContent=trn('imageHint');actions(card,'png')
+  }
+  function ready(blob,ext){
+   if(obsolete())return;
+   if(!blob||ext==='png'){image(blob);return}
+   const vid=preview=el('video','pp-film');
+   vid.controls=true;vid.playsInline=true;vid.muted=true;vid.preload='auto';
+   let decided=false;
    function result(ok){
-    if(closed||guard!==version)return;
-    closed=true;clearTimeout(check);status.hidden=true;
+    if(decided||obsolete())return;
+    decided=true;clearTimeout(check);
     if(ok){
-     vid.currentTime=0;vid.muted=false;elCanvas.replaceWith(vid);controls.append(a);return
+     vid.currentTime=0;vid.muted=false;canvas.replaceWith(vid);status.hidden=true;
+     actions(blob,ext);return
     }
-    URL.revokeObjectURL(link);
-    elCanvas.toBlob(card=>{
-     if(guard!==version)return;
-     if(!card){btn(controls,trn('share'),send);return}
-     a.download='Pocket-Pop-'+type+'.png';a.href=URL.createObjectURL(card);a.textContent=trn('photo');controls.append(a)
-    })
+    URL.revokeObjectURL(link);link=null;
+    canvas.toBlob(image,'image/png')
    }
    vid.onerror=()=>result(false);
    vid.onloadedmetadata=()=>{
-    if(closed)return;
+    if(decided||obsolete())return;
     if(!vid.videoWidth||vid.duration<6){result(false);return}
     if(!vid.requestVideoFrameCallback||!Number.isFinite(vid.duration)){result(true);return}
     const target=vid.duration-.42;
-    vid.onseeked=()=>{if(!closed)checkFrame()};
-    function checkFrame(){
-     if(closed)return;
-     vid.requestVideoFrameCallback((_,info)=>{
-      if(info.mediaTime>=target-.75)result(true);
-      else if(!vid.seeking&&vid.currentTime>=target-.15)result(false)
-     })
-    }
-    checkFrame();vid.currentTime=target
+    // Verify the ending. A compositor can still have frame zero queued while seeking.
+    vid.onseeked=()=>{
+     if(decided||obsolete())return;
+     vid.requestVideoFrameCallback((_,info)=>result(info.mediaTime>=target-.75))
+    };
+    vid.requestVideoFrameCallback((_,info)=>{if(info.mediaTime>=target-.75)result(true)});
+    vid.currentTime=target
    };
-   check=setTimeout(()=>result(false),3200);vid.src=link;vid.load();
-  })
+   check=setTimeout(()=>result(false),4300);link=URL.createObjectURL(blob);vid.src=link;vid.load()
+  }
+  const cancel=movie(canvas,hero,type,seed,lang,messages,recipe,mute||!format?null:startAudio(),ready,format);
+  animator=()=>{
+   clearTimeout(check);cancel();
+   if(preview){preview.pause();preview.removeAttribute('src');preview.load()}
+   if(link)URL.revokeObjectURL(link)
+  }
  }
  paintTop();if(!types.includes(type))choose();else render()
 }
@@ -405,9 +458,16 @@ if(typeof location!=='undefined'&&typeof document!=='undefined'){
  standalone();window.addEventListener('pocketpopactive',e=>{if(!e.detail)stop()});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
 }
+function videoFormat(){
+ try{
+  if(!window.MediaRecorder||!window.HTMLCanvasElement?.prototype.captureStream)return '';
+  return ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4','video/webm'].find(v=>MediaRecorder.isTypeSupported(v))||''
+ }catch{return ''}
+}
 // Deterministic, private replay. Only generated toy audio enters the clip.
-function movie(canvas,hero,type,seed,lang,msg,recipe,ctx,complete){
+function movie(canvas,hero,type,seed,lang,msg,recipe,ctx,complete,mime){
  const c=canvas.getContext('2d'),tap=type==='mix'?1.25:2.35;let recorder,raf,stream,timer,halt=false;
+ c.scale(canvas.width/720,canvas.height/1280);
  function frame(t){
   const g=c.createLinearGradient(0,0,0,1280);g.addColorStop(0,'#038bf6');g.addColorStop(.58,'#56e5ee');g.addColorStop(1,'#08acd4');c.fillStyle=g;c.fillRect(0,0,720,1280);
   const done=t>(type==='mix'?5.4:4.5)&&hero.naturalWidth>0;
@@ -424,17 +484,26 @@ function movie(canvas,hero,type,seed,lang,msg,recipe,ctx,complete){
   c.strokeText(path,360,1210,638);c.fillText(path,360,1210,638);c.restore()
  }
  function finish(blob,ext){if(halt)return;cancel();complete(blob,ext)}
- function fallback(){if(halt)return;frame(2.24);canvas.toBlob(b=>finish(b,'png'),'image/png')}
- function cancel(){halt=true;clearTimeout(timer);cancelAnimationFrame(raf);if(recorder?.state==='recording')recorder.stop();stream?.getTracks().forEach(t=>t.stop())}
+ function fallback(){
+  if(halt)return;
+  cancel();frame(2.24);
+  try{canvas.toBlob(b=>complete(b,'png'),'image/png')}catch{complete(null,'png')}
+ }
+ function cancel(){
+  if(halt)return;
+  halt=true;clearTimeout(timer);cancelAnimationFrame(raf);
+  try{if(recorder?.state==='recording')recorder.stop()}catch{}
+  stream?.getTracks().forEach(t=>t.stop())
+ }
  async function record(){
   try{
-   frame(0);const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4','video/webm'].find(v=>MediaRecorder.isTypeSupported(v));
-   if(!mime||!canvas.captureStream)throw Error('canvas');
+   if(!mime)return fallback();
+   frame(0);
    if(type==='mix'&&ctx)await Promise.all([load('swipe'+recipe[0]),load('swipe'+recipe[1]),load('taps')]);
    if(halt)return;
    stream=canvas.captureStream(15);let mix;
    if(ctx){mix=ctx.createMediaStreamDestination();stream.addTrack(mix.stream.getAudioTracks()[0])}
-   let draws=0;const data=[];recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});
+   let draws=0;const data=[];recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:1800000});
    recorder.ondataavailable=e=>{if(e.data?.size)data.push(e.data)};
    recorder.onerror=fallback;
    recorder.onstop=()=>{if(halt)return;if(!data.length||draws<40)return fallback();finish(new Blob(data,{type:mime.split(';')[0]}),mime.includes('mp4')?'mp4':'webm')};

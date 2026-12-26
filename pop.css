@@ -333,3 +333,12 @@ html:is([lang|=es],[lang|=pt]) .wide{gap:.5em}
  .invitation:has([lang|=es]){padding-block:5px}
  #postcard .invitation #storyGo{margin-top:4px;min-height:44px;padding-block:5px}
 }
+
+#expandGame:after{content:'⛶';font-size:21px;color:#075f91}
+.largeTab{justify-content:center;text-align:center;color:#046292;text-decoration:none;min-height:44px}
+#coverExpand{position:absolute;display:grid;place-items:center;z-index:3;width:44px;height:44px;right:max(10px,env(safe-area-inset-right));top:var(--safe);border:2px solid #fffc;border-radius:50%;color:white;background:#063b6cd9;box-shadow:0 2px 0 #052e56a3}
+#coverExpand svg{width:22px;height:22px}
+#coverExpand[aria-pressed=true] svg{transform:scale(.8)}
+/* On compact displays, leave the title unobstructed. The same control is in settings. */
+@media (max-aspect-ratio: 3/2), (max-width:550px){#coverExpand{display:none}}
+#storyGo{white-space:nowrap;min-width:0}

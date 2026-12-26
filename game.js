@@ -255,7 +255,7 @@ function languagePicker(){
 function localize(){
  langIndex=Math.max(0,languages.findIndex(item=>item.key===saved.lang));
  saved.lang=languages[langIndex].key;
- document.documentElement.lang=languages[langIndex].tag;
+ document.documentElement.lang=languages[langIndex].tag;updateSizeLabel();
  $('storyLang').innerHTML=languagePicker();
  for(const [el,text] of [
   [$('game'),'Play with one finger or the mouse'],[$('level'),'Birthday album'],
@@ -1022,8 +1022,41 @@ function show(title,body,close=true,caption=''){
  if(!dialog.open)dialog.showModal();dialog.scrollTop=0
 }
 const modes=['Off','ASMR only','All sounds'];
+// Keep the level and checkpoint intact when the host declines fullscreen.
+// No orientation lock. Support phone rotation, native fullscreen and WebKit.
+const sizes={
+ enter:['全螢幕','全屏','Fullscreen','Pantalla completa','Tela cheia','全画面','전체 화면'],
+ exit:['退出全螢幕','退出全屏','Exit fullscreen','Salir de pantalla completa','Sair da tela cheia','全画面を終了','전체 화면 종료'],
+ open:['用新分頁玩 V2','在新标签页打开 V2','Open V2 in a new tab','Abrir V2 en otra pestaña','Abrir V2 em outra aba','別のタブで V2 を開く','새 탭에서 V2 열기'],
+ info:['瀏覽器未能開全螢幕。可以繼續喺呢度玩，或者去 GitHub Pages 開大畫面。兩邊分開儲存進度。','浏览器无法进入全屏。可继续在此玩，或在 GitHub Pages 打开大画面。两边的进度分开保存。','Your browser couldn’t expand this window. Keep playing here or use the full tab on GitHub Pages. Progress is saved separately there.','No se pudo ampliar la pantalla. Sigue aquí o abre GitHub Pages. El progreso se guarda por separado.','Não foi possível ampliar a tela. Continue aqui ou abra o GitHub Pages. O progresso é salvo separadamente.','全画面にできません。ここで続けるか GitHub Pages を開いてください。進行状況は別々に保存されます。','전체 화면을 사용할 수 없습니다. 여기서 계속하거나 GitHub Pages에서 여세요. 진행 상황은 따로 저장됩니다.']
+};
+const expanded=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+const sizeText=k=>sizes[k][langIndex];
+function updateSizeLabel(){
+ const label=sizeText(expanded()?'exit':'enter');
+ const b=$('expandGame');if(b)b.textContent=label;
+ const icon=$('coverExpand');
+ if(icon){icon.setAttribute('aria-label',label);icon.title=label;icon.setAttribute('aria-pressed',String(expanded()))}
+}
+function sizeHelp(){
+ const inGame=!$('play').hidden;
+ const back=inGame?'pause':'close';
+ show(sizeText('enter'),'<p>'+sizeText('info')+'</p><a class="wide largeTab" href="https://dennis-nmlee.github.io/pocket-pop-v2/" target="_blank" rel="noopener noreferrer">'+sizeText('open')+' ↗</a>'+button(t(inGame?'Settings':'Close'),back,'prime'))
+}
+async function changeSize(){
+ const root=document.documentElement,out=expanded();
+ const method=out?(document.exitFullscreen||document.webkitExitFullscreen):(root.requestFullscreen||root.webkitRequestFullscreen);
+ if(!method||(!out&&(document.fullscreenEnabled??document.webkitFullscreenEnabled)===false)){sizeHelp();return}
+ try{
+  await method.call(out?document:root);
+  updateSizeLabel();fit()
+ }catch{sizeHelp()}
+}
+for(const name of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(name,()=>{updateSizeLabel();fit()});
+if($('coverExpand'))$('coverExpand').onclick=changeSize;
 function pause(){
  show('Pocket Pop V2',languagePicker()+'<p>'+progressLine(max(saved.best,peak))+'</p><p>'+(freePlay?Seaside.label(langIndex,'replay'):t('Chain five moves to double your coins. Keep going for up to 5×.'))+'</p>'+
+ '<button id="expandGame" type="button" class="wide" data-do="expand">'+sizeText(expanded()?'exit':'enter')+'</button>'+
  button(t('Sound')+' <b>'+t(modes[saved.mode])+'</b>','sound')+
  button(saved.mode===2?t('Music')+' <b>'+t(saved.music?'On':'Off')+'</b>':t('Enable all sounds and music'),'music')+
  button(t('Effects')+' <b>'+t(saved.light?'Reduced':'Full')+'</b>','effect')+
@@ -1108,6 +1141,11 @@ function cover(){
  $('medal').hidden=!end;
  if(end)$('medal').innerHTML=t('The End')+' · 26 / 26 &nbsp; '+money(saved.bank);
  $('storyGo').textContent=end?t('See the album'):continuing?t('Continue')+' · '+t(list[saved.level].name):t('Start the party');
+ const label=$('storyGo');
+ if(continuing&&label.scrollWidth&&label.scrollWidth>label.clientWidth+2){
+  label.setAttribute('aria-label',label.textContent);
+  label.textContent=t('Continue')
+ }else label.removeAttribute?.('aria-label');
  $('storyGo').disabled=false;
 }
 function finale(){
@@ -1128,6 +1166,7 @@ $('storyLang').addEventListener('click',languageClick);
 dialog.addEventListener('click',e=>{
  if(languageClick(e))return;
  let el=e.target.closest('[data-do]');if(!el)return;
+ if(el.dataset.do==='expand'){changeSize();return}
  audioOn();let v=el.dataset.do;
  if(/^repeat[0-9]{1,2}$/.test(v)&&saved.level===list.length){
   const index=+v.slice(6);if(index>=list.length)return;
